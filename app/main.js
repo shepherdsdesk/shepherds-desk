@@ -1919,14 +1919,10 @@ function audCount(rule) { const c = CC(), today = TODAY(), ctx = { c, today, T: 
 const macSend=()=>(!window.SD_WEB&&window.sd&&sd.platform==='darwin')||!!(window.sdLocal&&window.sdLocal.sendMessages);
 // 4.1.4: 문자 유형을 칸으로 한눈에 — 경조사·안부 / 새가족 / 직접 작성
 function evGrid(evs, ev, selected, today) {
-  const ncSet = new Set((CC().stages || []).map(s => s.tpl).filter(Boolean));
-  const isNc = e => ncSet.has(e) || /새가족|새사귐|단톡방|소그룹|등록|정착/.test(e);
   const sent = S.msgSent || {}, allSent = e => selected.length > 0 && selected.every(r => sent[Care.sentKey(e, r.p.id, today)]);
   const chip = (e, l) => `<button class="ev-chip ${e === ev ? 'on' : ''}" data-mev="${esc(e)}">${esc(l || e)}${e !== '__custom' && allSent(e) ? ' <i class="ev-ok">✓</i>' : ''}</button>`;
-  const isSeason = e => /새해|설날|부활절|어버이|맥추|추석|추수|성탄|송구영신|수능|계절|특별새벽|명절|신년/.test(e), isCong = e => /축하|감사 인사/.test(e);
-  const nc = evs.filter(isNc), rest = evs.filter(e => !isNc(e)), cong = rest.filter(isCong), season = rest.filter(e => !isCong(e) && isSeason(e)), care = rest.filter(e => !isCong(e) && !isSeason(e));
-  const grp = (t, list, extra) => list.length || extra ? `<div class="ev-group"><h4>${t}</h4><div class="ev-grid">${list.map(e => chip(e)).join('')}${extra || ''}</div></div>` : '';
-  return grp('안부·위로', care, chip('__custom', '직접 작성')) + grp('축하', cong) + grp('절기·행사', season) + grp('새가족', nc);
+  const gs = Care.eventGroups(CC()).filter(([, xs]) => xs.length);   // 4.1.7: 자주 · 자녀·가정 · 일·학업 · 건강·위로 · 새가족 · 교회·목양 · 절기
+  return gs.map(([g, xs], i) => `<div class="ev-group"><h4>${esc(g)}</h4><div class="ev-grid">${xs.map(e => chip(e)).join('')}${i === 0 ? chip('__custom', '직접 작성') : ''}</div></div>`).join('');
 }
 function isSel(r){
   if(!Care.isMobile(r.phone))return false;
