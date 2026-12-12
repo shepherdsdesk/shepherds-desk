@@ -37,6 +37,16 @@ jobs:
           SD_PASSWORD: ${{ secrets.SD_PASSWORD }}
         run: node app/scripts/morning.mjs
 
+      # 다른 Supabase 프로젝트도 같이 깨움 (공개 키라서 여기 적어도 괜찮음)
+      - name: 성탄 스탬프(xmas-stamp) 깨우기
+        continue-on-error: true
+        run: |
+          curl -sS -o /dev/null -w "xmas-stamp 응답 %{http_code}\n" -X POST \
+            "https://yvjpkmikuyehgrjhbudq.supabase.co/rest/v1/rpc/keepalive" \
+            -H "apikey: $XK" -H "Authorization: Bearer $XK" -H "Content-Type: application/json" -d '{}'
+        env:
+          XK: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl2anBrbWlrdXllaGdyamhidWRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUxNjk4MzAsImV4cCI6MjExMDc0NTgzMH0.-AvAgY6ZBPreqPP18RjhXa1-wYMSx3zGep0GGKgeaoM
+
       - name: 메일 보내기
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
