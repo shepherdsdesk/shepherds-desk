@@ -1981,7 +1981,8 @@ function renderMessage() {
       :`<div class="empty">${S.people.length?'조건에 맞는 분이 없습니다.':'명단을 먼저 올려 주세요.'}</div>`}</div>`;
   view.innerHTML=`<div class="page-head"><div><h1>문자 보내기</h1><div class="sub">왼쪽에서 행사와 대상을 고르면, 오른쪽에 받는 분마다 문자가 만들어집니다.</div></div></div><div class="msgcols">${L}<div>${R}</div></div>`;
   autoGrow();bindCare(view);bindExtLinks(view);
-  const keep=fn=>{const y=view.scrollTop;fn();view.scrollTop=y;};
+  // 4.1.8: 고른 뒤에도 왼쪽 칸·오른쪽 명단의 스크롤 자리를 그대로 (위로 튀지 않게)
+  const keep=fn=>{const st=view.querySelector('.msgcols .stick'),se=document.scrollingElement,y=view.scrollTop,ly=st?st.scrollTop:0,wy=se?se.scrollTop:0;fn();view.scrollTop=y;if(se)se.scrollTop=wy;const st2=view.querySelector('.msgcols .stick');if(st2)st2.scrollTop=ly;};
   const rerender=()=>keep(()=>{if(tab==='message')renderMessage();});
   const reset=()=>{msgUi.sel={};msgUi.limit=100;};
   $$('[data-mev]').forEach(b=>b.onclick=()=>{msgUi.event=b.dataset.mev;msgUi.edits={};msgUi.vper={};msgUi.all=false;if(!focus.length)reset();if(msgUi.verse.v)msgUi.verse={mode:'auto'};rerender();});
