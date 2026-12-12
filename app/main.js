@@ -3621,9 +3621,14 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   function rowDate(row){return(row.items||[]).map(x=>x.date).filter(Boolean).sort()[0]||row.date;}
   function rowEvent(row){const it=(row.items||[]).find(x=>x.event);return it?it.event:(row.event||'');}
   function rowHtml(row){const k=rowKind(row),ev=rowEvent(row);
-    return `<article class="review-row kind-${k}"><span class="rk" title="${k==='birth'?'생일':k==='nc'?'새가족':'돌봄'}">${rowSvg(k)}</span><div class="review-main"><div class="rn">${dayTag(rowDate(row))}<button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)} ${esc(row.p.title||'')}</button></div><p>${row.p.group?`<span class="rg">${esc(row.p.group)}</span> · `:''}${esc(row.reasons.join(' · '))}</p></div><div class="ra"><button class="icon-btn" data-review-msg="${esc(row.p.id)}" data-ev="${esc(ev)}" title="문자 보내기" aria-label="${esc(row.p.name)}님께 문자">${rowSvg('msg')}</button><button data-review-contact="${esc(row.p.id)}" title="연락·기록">기록</button></div></article>`;}
+    const occ=(row.items||[]).find(x=>x.type==='occasion'&&x.ref),dk=occ?occ.ref:'',on=!!(dk&&(S.careDone||{})[dk]);
+    const chk=`<button class="ib check ${on?'on':''}" data-review-check="${esc(row.p.id)}" data-key="${esc(dk)}" data-why="${esc(row.reasons[0]||'연락')}" data-ev="${esc(ev)}" title="${on?'되돌리기':'챙겼어요'}" aria-label="${esc(row.p.name)}님 챙김 표시">${ico('check',15,2.6)}</button>`;
+    return `<article class="review-row kind-${k}"><span class="rk" title="${k==='birth'?'생일':k==='nc'?'새가족':'돌봄'}">${rowSvg(k)}</span><div class="review-main"><div class="rn">${dayTag(rowDate(row))}<button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)} ${esc(row.p.title||'')}</button></div><p>${row.p.group?`<span class="rg">${esc(row.p.group)}</span> · `:''}${esc(row.reasons.join(' · '))}</p></div><div class="ra"><button class="icon-btn" data-review-msg="${esc(row.p.id)}" data-ev="${esc(ev)}" title="문자 보내기" aria-label="${esc(row.p.name)}님께 문자">${rowSvg('msg')}</button>${chk}</div></article>`;}
   function bindRowMsg(root){$$('[data-review-msg]',root).forEach(b=>b.onclick=()=>{const ev=b.dataset.ev,evs=Care.events(CC());msgUi.selectedIds={[b.dataset.reviewMsg]:true};msgUi.onlySelected=true;msgUi.edits={};msgUi.step=2;go('message:'+(ev&&evs.includes(ev)?ev:'__custom'));});}
-  function bindContacts(root){bindRowMsg(root);$$('[data-review-card]',root).forEach(b=>b.onclick=()=>go('people:'+b.dataset.reviewCard));$$('[data-review-contact]',root).forEach(b=>b.onclick=()=>contactMenu(b.dataset.reviewContact));}
+  function bindContacts(root){bindRowMsg(root);$$('[data-review-card]',root).forEach(b=>b.onclick=()=>go('people:'+b.dataset.reviewCard));$$('[data-review-contact]',root).forEach(b=>b.onclick=()=>contactMenu(b.dataset.reviewContact));
+    $$('[data-review-check]',root).forEach(b=>b.onclick=e=>{e.stopPropagation();const key=b.dataset.key;
+      if(b.classList.contains('on')&&key)return act('care.undo',{key}).then(()=>{toast('챙김 표시를 지웠습니다');render(true);});
+      recordModal({pid:b.dataset.reviewCheck,why:b.dataset.why,ev:b.dataset.ev||undefined,doneKey:key||undefined});});}
   // 4.0: 오늘 화면을 생일 · 돌봄 · 새가족 세 칸으로 나눔 (한 분이 두 칸에 나올 수 있음)
   const isBirth=x=>x.type==='occasion'&&/생일$/.test(x.label);
   function splitRows(rows){
