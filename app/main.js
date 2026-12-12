@@ -2412,7 +2412,7 @@ function go(t) {
   if (t && t.startsWith('care:')) t = 'care';
   if (t === 'word:sit') { wordMode = 'sit'; t = 'word'; }
   if (t && t.startsWith('message:')) { msgUi.event = t.slice(8); msgUi.edits = {}; msgUi.sel = {}; t = 'message'; } else if (t === 'message') { msgUi.focus = null; msgUi.sel = {}; }
-  tab = t || 'today';
+  tab = t || 'today'; RENDER.nav = true;
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   render(true);
 }
@@ -2428,13 +2428,17 @@ document.addEventListener('focusout', () => setTimeout(() => { if (pending && !e
 window.addEventListener('blur', () => setTimeout(() => { if (pending && !document.hasFocus()) { pending = false; render(); } }, 1200));
 setInterval(() => { if (pending && !document.hasFocus()) { pending = false; render(); } }, 5000);
 
+const RENDER = { last: '', nav: false };
 function render(force) {
   if (!S) return;
   if (!force && editing()) { pending = true; return; }
-  const y = view.scrollTop;
+  const y = view.scrollTop, inner = [...view.querySelectorAll('.stick')].map(e => e.scrollTop);
+  // 4.1.10: 같은 화면 안에서 다시 그릴 때(저장·동기화·고르기)는 스크롤 자리를 그대로 — 메뉴로 옮겨 갈 때만 맨 위로
+  const stay = !force || (RENDER.last === tab && !RENDER.nav);
+  RENDER.nav = false; RENDER.last = tab;
   view.dataset.tab = tab;
   ({ today: renderToday, notes: renderNotes, plan: renderCalendar, people: renderPeople, care: renderCare, newcomer: renderNewcomer, message: renderMessage, word: renderWordAll, settings: renderSettings, about: renderAbout }[tab] || renderToday)();
-  if (!force) view.scrollTop = y; else view.scrollTop = 0;
+  if (stay) { view.scrollTop = y; view.querySelectorAll('.stick').forEach((e, i) => { if (inner[i]) e.scrollTop = inner[i]; }); } else view.scrollTop = 0;
   renderSide();
   if(window.PastoralUI)PastoralUI.afterRender();
 }
