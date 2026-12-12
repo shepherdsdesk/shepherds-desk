@@ -1542,7 +1542,7 @@ function renderCare() {
 function bindCare(box) {
   $$('[data-go]', box).forEach(x => x.onclick = e => { e.preventDefault(); go(x.dataset.go); });
   $$('[data-card]', box).forEach(x => x.onclick = () => { if (x.dataset.card) go('people:' + x.dataset.card); });
-  $$('[data-msg]', box).forEach(x => x.onclick = e => { e.stopPropagation(); msgMenu(x, x.dataset.msg, x.dataset.ev); });
+  $$('[data-msg]', box).forEach(x => x.onclick = e => { e.stopPropagation(); goMsg(x.dataset.msg, x.dataset.ev); });
   $$('[data-contact]', box).forEach(x => x.onclick = e => { e.stopPropagation(); recordModal({ pid: x.dataset.contact, why: x.dataset.why || '연락', ev: x.dataset.ev }); });
   $$('[data-elder]', box).forEach(x => x.onclick = e => { e.stopPropagation(); recordModal({ pid: x.dataset.elder, why: '어르신 안부', ev: '어르신 안부', doneKey: `어르신|${x.dataset.elder}|${TODAY()}` }); });
   $$('[data-done]', box).forEach(x => x.onclick = e => {
@@ -1626,6 +1626,14 @@ function suggestEvents(p, ev) {
   out.push('오랜만의 안부');
   const evs = Care.events(CC());
   return [...new Set(out)].filter(e => evs.includes(e));
+}
+// 4.1.4: 문자 아이콘은 모두 문자 화면으로 바로 — 그분을 고르고 알맞은 문자 유형까지 골라 둠
+function goMsg(pid, ev) {
+  const evs = Care.events(CC()); let e = ev && evs.includes(ev) ? ev : '';
+  if (!e) { const p = S.people.find(x => x.id === pid); try { e = p ? (suggestEvents(p, '')[0] || '') : ''; } catch (_) { e = ''; } }
+  closeMsgMenu(); const m = document.getElementById('modal'); if (m && !m.hidden) closeModal();
+  msgUi.selectedIds = { [pid]: true }; msgUi.onlySelected = true; msgUi.edits = {}; msgUi.vper = {}; msgUi.step = 2;
+  go('message:' + (e || '__custom'));
 }
 function msgMenu(anchor, pid, ev) {
   const p = S.people.find(x => x.id === pid); if (!p) return;
@@ -1908,6 +1916,17 @@ const audList = () => CC().audiences || [];
 function audRule() { if (!msgUi.aud) return null; if (msgUi.aud === 'tmp') return msgUi.audTmp; const a = audList().find(x => x.id === msgUi.aud); return a ? a.rule : null; }
 function audCount(rule) { const c = CC(), today = TODAY(), ctx = { c, today, T: Care.touchIndex(S) }; return S.people.filter(p => !p.hidden && Care.matchRule(p, rule, ctx)).length; }
 function isSel(r){return Care.isMobile(r.phone)&&!!(msgUi.selectedIds||{})[r.p.id];}
+// 4.1.4: 문자 유형을 칸으로 한눈에 — 경조사·안부 / 새가족 / 직접 작성
+function evGrid(evs, ev, selected, today) {
+  const ncSet = new Set((CC().stages || []).map(s => s.tpl).filter(Boolean));
+  const isNc = e => ncSet.has(e) || /새가족|새사귐|단톡방|소그룹|등록|정착/.test(e);
+  const sent = S.msgSent || {}, allSent = e => selected.length > 0 && selected.every(r => sent[Care.sentKey(e, r.p.id, today)]);
+  const chip = (e, l) => `<button class="ev-chip ${e === ev ? 'on' : ''}" data-mev="${esc(e)}">${esc(l || e)}${e !== '__custom' && allSent(e) ? ' <i class="ev-ok">✓</i>' : ''}</button>`;
+  const isSeason = e => /새해|설날|부활절|어버이|맥추|추석|추수|성탄|송구영신|수능|계절|특별새벽|명절|신년/.test(e), isCong = e => /축하|감사 인사/.test(e);
+  const nc = evs.filter(isNc), rest = evs.filter(e => !isNc(e)), cong = rest.filter(isCong), season = rest.filter(e => !isCong(e) && isSeason(e)), care = rest.filter(e => !isCong(e) && !isSeason(e));
+  const grp = (t, list, extra) => list.length || extra ? `<div class="ev-group"><h4>${t}</h4><div class="ev-grid">${list.map(e => chip(e)).join('')}${extra || ''}</div></div>` : '';
+  return grp('안부·위로', care, chip('__custom', '직접 작성')) + grp('축하', cong) + grp('절기·행사', season) + grp('새가족', nc);
+}
 function renderMessage() {
   const c=CC(),today=TODAY(),evs=Care.events(c);
   if(!msgUi.event||(msgUi.event!=='__custom'&&!evs.includes(msgUi.event)))msgUi.event='__custom';
@@ -1930,7 +1949,7 @@ function renderMessage() {
     <div class="recipient-list">${hits.slice(0,msgUi.limit).map(r=>`<label class="recipient-row"><input type="checkbox" data-recipient-id="${esc(r.p.id)}" ${isSel(r)?'checked':''} ${Care.isMobile(r.phone)?'':'disabled'}><span><b>${esc(r.label)}</b><small>${esc([r.p.group,r.phone].filter(Boolean).join(' · '))}${Care.isMobile(r.phone)?'':' · 휴대폰 번호 확인 필요'}</small></span></label>`).join('')||'<div class="empty">검색 조건에 맞는 분이 없습니다.</div>'}</div>${hits.length>msgUi.limit?'<button class="morebtn" id="msgMore">100명 더 보기</button>':''}</section><div class="workflow-actions"><button id="messageNext" class="primary" ${selected.length?'':'disabled'}>문구 작성으로</button></div>`;
   }else if(msgUi.step===2){
     const variants=ev==='__custom'?[]:Care.variants(c,ev);
-    content=`${chosen}<section class="card message-composition"><h2>문구 작성</h2><div class="form"><label>문구 유형</label><select id="messageEvent"><option value="__custom" ${ev==='__custom'?'selected':''}>직접 작성</option>${evs.map(e=>`<option ${e===ev?'selected':''}>${esc(e)}</option>`).join('')}</select>${variants.length?`<label>문구 선택</label><select id="messageTemplate"><option value="">상황에 맞게 자동</option>${variants.map(t=>`<option value="${esc(t.id)}" ${msgUi.tplPick[ev]===t.id?'selected':''}>${esc(t.name||t.tag||'기본 문구')}</option>`).join('')}</select>`:''}</div>
+    content=`${chosen}<section class="card message-composition"><h2>문구 작성</h2>${evGrid(evs,ev,selected,today)}${variants.length?`<div class="ev-group"><h4>문구 선택</h4><div class="ev-grid">${[['','상황에 맞게 자동'],...variants.map(t=>[t.id,t.name||t.tag||'기본 문구'])].map(([id,l])=>`<button class="ev-chip ${(msgUi.tplPick[ev]||'')===id?'on':''}" data-mtpl="${esc(id)}">${esc(l)}</button>`).join('')}</div></div>`:''}
     ${ev==='__custom'?`<label class="flabel" for="mCustom">직접 쓸 문구</label><textarea id="mCustom" class="full-width" rows="6">${esc(msgUi.custom)}</textarea><p class="hint">{호칭}·{이름}·{직분}·{서명}·{말씀}을 받는 분에 맞게 넣습니다.</p>`:`<div class="message-template-sample"><h3>문구 예시</h3><p>${esc((selected[0]||list[0]||{}).text||'받는 분을 선택하면 문구를 확인할 수 있습니다.')}</p><p class="hint">받는 분별 수정은 다음 미리보기 단계에서 할 수 있습니다.</p></div>`}
     <details class="message-options"><summary>말씀·서명·세부 설정</summary>${verseSeg(vm)}<p class="hint">말씀을 자동으로 넣거나, 한 구절을 고르거나, 넣지 않을 수 있습니다.</p>${vm.v?`<p>${esc(vm.v.ref)} · ${esc(vm.v.text)}</p>`:''}<button id="vFind">말씀 찾기</button><button id="tplMan">문구 관리</button><button id="messageSignature">서명 설정</button></details></section><div class="workflow-actions"><button data-message-step="1">받는 분으로</button><button id="messageNext" class="primary" ${selected.length?'':'disabled'}>전송 전 미리보기</button></div>`;
   }else{
@@ -1949,7 +1968,7 @@ function renderMessage() {
     $('#selAll').onclick=()=>{for(const r of hits)if(Care.isMobile(r.phone))msgUi.selectedIds[r.p.id]=true;rerender();};$('#selNone').onclick=()=>{msgUi.selectedIds={};rerender();};$('#msgSelectedOnly').onclick=()=>{msgUi.onlySelected=!msgUi.onlySelected;rerender();};
     $$('[data-recipient-id]').forEach(b=>b.onchange=()=>{msgUi.selectedIds[b.dataset.recipientId]=b.checked;rerender();});const more=$('#msgMore');if(more)more.onclick=()=>{msgUi.limit+=100;rerender();};
   }else if(msgUi.step===2){
-    $('#messageEvent').onchange=e=>{msgUi.event=e.target.value;msgUi.edits={};msgUi.vper={};rerender();};const type=$('#messageTemplate');if(type)type.onchange=e=>{msgUi.tplPick[ev]=e.target.value;msgUi.edits={};rerender();};
+    $$('[data-mev]').forEach(b=>b.onclick=()=>{msgUi.event=b.dataset.mev;msgUi.edits={};msgUi.vper={};rerender();});$$('[data-mtpl]').forEach(b=>b.onclick=()=>{msgUi.tplPick[ev]=b.dataset.mtpl;msgUi.edits={};rerender();});
     const custom=$('#mCustom');if(custom)custom.oninput=()=>{msgUi.custom=custom.value;msgUi.edits={};};
     $$('[data-vm]').forEach(b=>b.onclick=()=>{msgUi.verse={mode:b.dataset.vm,pick:null};msgUi.edits={};msgUi.vper={};rerender();});$('#vFind').onclick=()=>verseChooser({ev:ev==='__custom'?'기본':ev,tags:[],cur:vm.v,allowNone:false,onPick:v=>{if(v&&v!=='none'){msgUi.verse={mode:'one',v};msgUi.edits={};rerender();}}});
     $('#tplMan').onclick=()=>tplManager(ev);$('#messageSignature').onclick=()=>window.PastoralUI.openSettings('care');

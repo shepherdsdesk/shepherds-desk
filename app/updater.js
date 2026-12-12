@@ -34,7 +34,9 @@
   // ── 3) 새 버전 확인 ──
   let pending = null, timer = null, ticking = null;
   async function check() {
-    if ((!isWeb && !mac) || pending || document.hidden) return;
+    if ((!isWeb && !mac) || document.hidden) return;
+    if (pending && document.getElementById('sdUpdate')) return;   // 4.1.4: 알림이 사라졌으면 다시 띄움
+    pending = null;
     if (mac) { try { const r = await mac.checkUpdate(); if (r && newer(r.version, CUR)) { if (r.needShell) offerShell(r.version); else offer(r.version, r.notes || []); } } catch (_) {} return; }
     try {
       const r = await fetch('version.js?t=' + Date.now(), { cache: 'no-store' });
@@ -48,13 +50,13 @@
   function offer(ver, notes) {
     pending = ver;
     const snooze = +ls.get(K_SNOOZE) || 0;
-    if (Date.now() < snooze) return;
+    if (Date.now() < snooze) { pending = null; return; }
     let left = AUTO_SEC;
     const html = () => `<b>새 버전 ${esc(ver)}</b>이 나왔습니다${notes.length ? `<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}<span class="sd-up-count">${left}초 뒤 저장할 것을 보내고 자동으로 업데이트합니다</span>`;
     bar(html(), [['지금 업데이트', 'primary', apply], ['나중에', '', () => { ls.set(K_SNOOZE, String(Date.now() + SNOOZE_MS)); clearInterval(ticking); close(); pending = null; }]]);
     ticking = setInterval(() => {
       // 글을 쓰는 중이거나 창이 열려 있으면 기다림
-      const a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value, modalOpen = !document.getElementById('modal')?.hidden;
+      const a = document.activeElement, typing = a && /INPUT|TEXTAREA/.test(a.tagName) && !/checkbox|radio|date|search/.test(a.type || '') && a.value, md = document.getElementById('modal'), modalOpen = md && !md.hidden && [...md.querySelectorAll('textarea,input[type=text]')].some(x => x.value.trim());   // 4.1.4: 글을 쓰는 창만 기다림 (출근 점검 창은 기다리지 않음)
       if (typing || modalOpen || document.hidden) return;
       left--; const c = document.querySelector('#sdUpdate .sd-up-count'); if (c) c.textContent = `${left}초 뒤 저장할 것을 보내고 자동으로 업데이트합니다`;
       if (left <= 0) { clearInterval(ticking); apply(); }
@@ -98,9 +100,9 @@
   window.sdCheckUpdate = () => { ls.set(K_SNOOZE, '0'); pending = null; return check(); };
   document.addEventListener('DOMContentLoaded', () => {
     showVersion(); announce();
-    setTimeout(check, 20000); setInterval(check, CHECK_MS);
+    setTimeout(check, 6000); setInterval(check, CHECK_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     let lastFocus = 0; window.addEventListener('focus', () => { if (Date.now() - lastFocus > 5 * 60 * 1000) { lastFocus = Date.now(); check(); } });
   });
-  if (document.readyState !== 'loading') { showVersion(); announce(); setTimeout(check, 20000); setInterval(check, CHECK_MS); }
+  if (document.readyState !== 'loading') { showVersion(); announce(); setTimeout(check, 6000); setInterval(check, CHECK_MS); }
 })();
