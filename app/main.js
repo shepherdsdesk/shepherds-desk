@@ -1611,10 +1611,35 @@ function bindExtLinks(box) {
     const txt = a.dataset.text || '';
     if (txt) copyText(txt);
     if (!window.SD_WEB) { e.preventDefault(); sd.openUrl(a.href); }
-    // Mark sent only after explicit confirmation or a successful native send.
+    // 4.1.9: 메시지 앱에서 돌아오면 '보내셨나요?'를 물어 보냄·연락 기록을 한 번에 남김
+    if (a.dataset.sent && a.dataset.pid) {
+      const pp = S.people.find(x => x.id === a.dataset.pid);
+      SENT_ASK.list = SENT_ASK.list.filter(x => x.key !== a.dataset.sent).concat([{ key: a.dataset.sent, personId: a.dataset.pid, ev: a.dataset.ev || '', name: a.dataset.name || (pp ? pp.name : '') }]);
+      SENT_ASK.at = Date.now();
+    }
     if (txt) toast('문구를 복사하고 메시지 앱을 엽니다 · 비어 있으면 ⌘V');
   }); });
 }
+const SENT_ASK = { list: [], at: 0 };
+function askSent() {
+  if (!SENT_ASK.list.length || Date.now() - SENT_ASK.at < 1200 || document.hidden) return;
+  const xs = SENT_ASK.list.filter(x => !(S.msgSent || {})[x.key]); SENT_ASK.list = [];
+  if (!xs.length) return;
+  const m = document.getElementById('modal'); if (m && !m.hidden) closeModal();
+  modal(`<h3>문자를 보내셨나요?</h3><p class="muted">보내신 분을 '보냄'으로 표시하고 연락 기록(문자)도 함께 남깁니다.</p>
+    <div class="sent-ask">${xs.map((x, i) => `<label class="cap-opt"><input type="checkbox" data-sa="${i}" checked> <b>${esc(x.name)}</b> <span class="faint">· ${esc(x.ev || '문자')}</span></label>`).join('')}</div>
+    <div class="btns"><button id="saNo">아직 안 보냈어요</button><button class="primary" id="saOk">보냄 표시</button></div>`);
+  $('#saNo').onclick = closeModal;
+  $('#saOk').onclick = async () => {
+    const pick = xs.filter((x, i) => { const c = document.querySelector(`[data-sa="${i}"]`); return c && c.checked; });
+    closeModal(); if (!pick.length) return;
+    const byEv = {}; for (const x of pick) (byEv[x.ev] = byEv[x.ev] || []).push({ key: x.key, personId: x.personId });
+    for (const ev of Object.keys(byEv)) await act('msg.sent', { items: byEv[ev], event: ev });
+    toast(`${pick.length}명 보냄으로 표시하고 연락 기록을 남겼습니다`);
+  };
+}
+window.addEventListener('focus', () => setTimeout(askSent, 400));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(askSent, 400); });
 // 그 사람에게 맞는 문자 먼저
 function suggestEvents(p, ev) {
   const out = []; if (ev) out.push(ev);
@@ -1976,7 +2001,7 @@ function renderMessage() {
       return `<div class="msg ${r.sent?'sent':''}"><button class="cb ${on?'on':''}" data-msel="${i}" ${mob?'':'disabled title="휴대폰 번호가 아닙니다"'}>${ico('check',13,3)}</button><div class="msg-body">
         <div class="msg-top"><div class="li-main" data-card="${r.p.id}"><div class="li-title">${esc(r.label)} <span class="faint">${esc(r.title||'')}</span>${r.house?'':pMeta(r.p)}${r.sent?' <span class="tg green">보냄</span>':''}</div>
           <div class="li-meta">${r.dday!=null?dateChip(r.dday,r.date):''}${(r.tags||[]).map(tagHtml).join('')}${esc(r.sub||'')}${r.phone?' · '+esc(r.phone):' · <span class="warn">연락처 없음</span>'}</div></div>
-          <div class="li-acts"><button class="small" data-mcopy="${i}">${ico('copy',13)} 복사</button>${r.phone?`<a class="btnlike" data-ext="1" data-text="${esc(r.text)}" href="${esc(smsHref(r.phone,r.text))}" target="_top" data-mi="${i}">${ico('msg',13)} 메시지 앱</a>`:''}<button class="small ghost" data-mverse="${i}" title="이 분께 넣을 말씀 바꾸기">말씀${msgUi.vper[r.key]?' ✓':''}</button><button class="small ghost" data-msent="${i}">${r.sent?'보냄 취소':'보냄 표시'}</button></div></div>
+          <div class="li-acts"><button class="small" data-mcopy="${i}">${ico('copy',13)} 복사</button>${r.phone?`<a class="btnlike" data-ext="1" data-sent="${esc(r.key)}" data-pid="${esc(r.p.id)}" data-ev="${esc(ev==='__custom'?'인사':ev)}" data-name="${esc(r.label)}" data-text="${esc(r.text)}" href="${esc(smsHref(r.phone,r.text))}" target="_top" data-mi="${i}">${ico('msg',13)} 메시지 앱</a>`:''}<button class="small ghost" data-mverse="${i}" title="이 분께 넣을 말씀 바꾸기">말씀${msgUi.vper[r.key]?' ✓':''}</button><button class="small ghost" data-msent="${i}">${r.sent?'보냄 취소':'보냄 표시'}</button></div></div>
         <textarea class="msg-text" data-medit="${i}" rows="3">${esc(r.text)}</textarea><div class="msg-foot">${smsLen(r.text)}${r.verse?`<span class="faint">말씀 ${esc(r.verse.ref)}</span>`:''}</div></div></div>`;}).join('')+(shown.length>msgUi.limit?`<button class="morebtn" id="msgMore">${shown.length-msgUi.limit}명 더 보기</button>`:'')
       :`<div class="empty">${S.people.length?'조건에 맞는 분이 없습니다.':'명단을 먼저 올려 주세요.'}</div>`}</div>`;
   view.innerHTML=`<div class="page-head"><div><h1>문자 보내기</h1><div class="sub">왼쪽에서 행사와 대상을 고르면, 오른쪽에 받는 분마다 문자가 만들어집니다.</div></div></div><div class="msgcols">${L}<div>${R}</div></div>`;

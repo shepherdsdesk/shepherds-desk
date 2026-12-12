@@ -1354,3 +1354,4 @@ body.mobile #mfab { width:52px; height:52px; padding:0; border-radius:50%; font-
 .bulk-row p { margin: 3px 0 0; }
 .bulk-row .row { flex: none; flex-wrap: nowrap; gap: 6px; }
 @container main (max-width: 900px) { .bulk-row { flex-direction: column; align-items: stretch; } }
+.sent-ask { display: grid; gap: 8px; margin: 10px 0 4px; max-height: 260px; overflow-y: auto; }
