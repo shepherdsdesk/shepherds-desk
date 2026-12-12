@@ -13,6 +13,12 @@
   // 맥 앱(단독)에서는 기본으로 '이 맥에 저장'. 설정에서 Supabase(휴대폰과 함께)로 바꿀 수 있음
   const local = window.sdLocal || null, K_MODE = 'sd40.mode';
   let mode = local ? (localStorage.getItem(K_MODE) || 'local') : 'cloud';
+  // 맥 앱: 창 왼쪽 위 닫기·최소화·최대화 단추 자리를 비워 둠
+  if (local) {
+    document.documentElement.classList.add('mac-shell');
+    // 맥 앱에서는 '저장 안 된 내용' 경고가 창 닫기를 몰래 막아 버리므로 끔 (자료는 고칠 때마다 바로 맥에 저장됨)
+    window.addEventListener('beforeunload', e => { e.stopImmediatePropagation(); }, true);
+  }
   const pre = window.SD_CONFIG || {};
   let conn = read(K_CONN) || {};
   if (pre.supabaseUrl && pre.anonKey) conn = { url: pre.supabaseUrl, anon: pre.anonKey, fixed: true };
