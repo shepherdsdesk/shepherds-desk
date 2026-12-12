@@ -2367,7 +2367,10 @@ function renderSide() {
   const t = ymd(new Date());
   const rec = S.checkins[t] || {};
   const st = k => rec[k] && rec[k].completedAt ? `완료 ${fmtTime(new Date(rec[k].completedAt))}` : '아직';
-  $('#sideCheck').innerHTML = `오늘 출근 점검 · ${st('in')}<br>오늘 퇴근 점검 · ${st('out')}`;
+  // 4.0.2: 출퇴근 한 줄 + 오른쪽에 설정
+  const sh = k => rec[k] && rec[k].completedAt ? fmtTime(new Date(rec[k].completedAt)) : '아직';
+  $('#sideCheck').innerHTML = `<span>출근 ${sh('in')} · 퇴근 ${sh('out')}</span><button class="side-set" data-side-set title="설정 (⌘,)">설정</button>`;
+  const ss = $('[data-side-set]'); if (ss) ss.onclick = () => go('settings');
   drawSideWidgets();
   if (window.Care) { const k = Care.board(S, t).counts, cbd = $('#careBadge'), nbd = $('#nfBadge'); const n = k.todayItems + k.missed + k.tagged; cbd.hidden = !n; cbd.textContent = n; nbd.hidden = !k.stalled; nbd.textContent = k.stalled; }
   $('#hk').textContent = S.settings.hotkey.replace('CommandOrControl', '⌘').replace('Command', '⌘').replace('Shift', '⇧').replace('Alt', '⌥').replace('Option', '⌥').replace('Control', '⌃').replace(/\+/g, '');
@@ -2389,16 +2392,21 @@ function drawSideWidgets() {
     return `<span class="md ${d.getMonth() !== m0.getMonth() ? 'o' : ''} ${k === today ? 't' : ''} ${d.getDay() === 0 || hol[k] ? 'r' : ''}" data-mini="${k}" title="${hol[k] || ''}">${d.getDate()}${busy[k] ? `<i class="${busy[k] > 3 ? 'many' : ''}"></i>` : ''}</span>`; }).join('');
   const nowLoc = `${today}T${fmtTime(now)}`;
   const next = occurrences(today, ymd(addDays(now, 2)), true).filter(o => !o.allDay && (o.end || o.start) > nowLoc).slice(0, 3);
-  box.innerHTML = `
-    <div class="sw-card">
+  // 4.0.2: 달력 · 다음 일정 · 말씀 중 하나만 (탭) — 메뉴가 화면을 넘지 않게
+  let swTab = 'cal'; try { swTab = localStorage.getItem('sd40.sideTab') || 'cal'; } catch (_) {}
+  const swSeg = `<div class="sw-seg" role="tablist">${[['cal', '달력'], ['next', '다음 일정'], ['verse', '말씀']].map(([k, l]) => `<button type="button" role="tab" data-swtab="${k}" class="${swTab === k ? 'on' : ''}" aria-selected="${swTab === k}">${l}</button>`).join('')}</div>`;
+  box.innerHTML = swSeg + `
+    <div class="sw-card" data-swpane="cal">
       <div class="sw-h"><button class="ghost small" data-mm="-1" aria-label="이전 달">‹</button><b>${m0.getFullYear()}년 ${m0.getMonth() + 1}월</b><button class="ghost small" data-mm="1" aria-label="다음 달">›</button></div>
       <div class="mini">${DAYS.map((d, i) => `<span class="mw ${i === 0 ? 'r' : ''}">${d}</span>`).join('')}${days}</div>
     </div>
-    <div class="sw-card">
+    <div class="sw-card" data-swpane="next">
       <div class="sw-t">다음 일정</div>
       ${next.length ? next.map(o => `<div class="nx" data-occ="${esc(o.key)}" style="${o.external ? `--bd:${o.extColor || '#3d6fa8'}` : catVars(o.category)}"><i></i><div><b>${o.start.slice(0, 10) === today ? '' : fmtDate(o.start) + ' '}${o.start.slice(11)}</b> ${esc(o.title)}</div></div>`).join('') : '<div class="faint" style="font-size:12px">남은 일정이 없습니다</div>'}
     </div>
-    ${sideVerseCards(today)}`;
+    <div data-swpane="verse" class="sw-verse">${sideVerseCards(today)}</div>`;
+  $$('[data-swpane]', box).forEach(p => { p.hidden = p.dataset.swpane !== swTab; });
+  $$('[data-swtab]', box).forEach(b => b.onclick = () => { try { localStorage.setItem('sd40.sideTab', b.dataset.swtab); } catch (_) {} drawSideWidgets(); });
   $$('[data-mm]', box).forEach(b => b.onclick = () => { miniMonth = new Date(m0.getFullYear(), m0.getMonth() + +b.dataset.mm, 1); drawSideWidgets(); });
   $$('[data-mini]', box).forEach(el => el.onclick = () => { const d = parseLocal(el.dataset.mini); CV.week = ymd(addDays(d, -d.getDay())); CV.month = ymd(new Date(d.getFullYear(), d.getMonth(), 1)); go('plan'); });
   $$('[data-occ]', box).forEach(el => el.onclick = () => openOcc(el.dataset.occ));
@@ -3342,7 +3350,7 @@ setInterval(() => { const d = ymd(new Date()); if (d !== lastDay) { lastDay = d;
     .map(([t, l]) => `<button data-mtab="${t}"><i>${Layout.svg(t)}</i><span>${l}</span></button>`).join('');
   document.body.appendChild(nav);
   const fab = document.createElement('button');
-  fab.id = 'mfab'; fab.textContent = '+ 메모'; fab.onclick = () => quickModal();
+  fab.id = 'mfab'; fab.textContent = '+'; fab.setAttribute('aria-label', '빠른 메모'); fab.onclick = () => quickModal();
   document.body.appendChild(fab);
   nav.addEventListener('click', e => { const b = e.target.closest('[data-mtab]'); if (b) go(b.dataset.mtab); });
   const apply = () => { document.body.classList.toggle('mobile', mq.matches); Layout.applyZoom(); if (typeof S !== 'undefined' && S) render(true); };

@@ -1286,3 +1286,26 @@ body.mobile #sdUpdate { bottom:calc(76px + env(safe-area-inset-bottom)); }
 
 /* 맥 앱: 창 단추(닫기·최소화·최대화) 자리 */
 .mac-shell body .drag, .mac-shell body.web .drag { height:44px; }
+/* 화면이 좁으면(아이패드 세로 등) 오늘 세 칸을 위아래로 */
+@media (max-width: 1100px) { .today-cols { grid-template-columns:minmax(0,1fr); } }
+
+/* ───── 4.0.2 왼쪽 메뉴 정리 ───── */
+.side nav { gap:1px; }
+.side nav button { padding:7px 12px; font-size:14px; border-radius:8px; }
+.side nav button kbd { opacity:0; transition:opacity .12s; }
+.side nav button:hover kbd { opacity:1; }
+body:not(.rail) .side nav button[data-tab="settings"] { display:none; }
+.side-widgets { margin:12px 0 8px; gap:8px; flex:0 1 auto; }
+.sw-seg { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; background:rgba(0,0,0,.04); border-radius:9px; padding:3px; flex:none; }
+.sw-seg button { border:0; background:transparent; padding:5px 0; font-size:12px; color:var(--ink2); border-radius:7px; }
+.sw-seg button.on { background:var(--card); color:var(--ink); font-weight:600; box-shadow:var(--shadow); }
+.sw-verse { display:flex; flex-direction:column; gap:8px; }
+.mini .md { height:20px; line-height:18px; }
+.side-check { display:flex; align-items:center; justify-content:space-between; gap:6px; line-height:1.4; }
+.side-check span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.side-set { border:0; background:transparent; color:var(--ink2); font-size:12px; padding:3px 6px; border-radius:6px; flex:none; }
+.side-set:hover { background:rgba(0,0,0,.05); color:var(--ink); }
+body.rail .side-check, body.rail .side-widgets { display:none; }
+/* 휴대폰: 둥근 + 단추만 (글자를 덜 가리게) */
+body.mobile #mfab { width:52px; height:52px; padding:0; border-radius:50%; font-size:26px; line-height:52px; text-align:center; }
+[data-swpane][hidden] { display:none !important; }
