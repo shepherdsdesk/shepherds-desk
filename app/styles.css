@@ -1281,3 +1281,5 @@ input[type=url], input[type=email], input[type=password] { border:1px solid var(
 #sdUpdate .sd-up-count { display:block; margin-top:8px; color:var(--ink3); font-size:12.5px; }
 #sdUpdate .sd-up-btns { display:flex; gap:8px; justify-content:flex-end; }
 body.mobile #sdUpdate { bottom:calc(76px + env(safe-area-inset-bottom)); }
+.sd-mode button { border:1px solid var(--line); background:var(--card); color:var(--ink); line-height:1.5; }
+.sd-mode button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }

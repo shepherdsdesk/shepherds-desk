@@ -11,6 +11,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
   const isWeb = /^https?:$/.test(location.protocol) && !window.AndroidBridge;
+  const mac = window.sdLocal || null;   // 단독 맥 앱: 화면 파일을 맥 앱이 받아서 바꿈
 
   // ── 1) 버전 보이기 ──
   function showVersion() {
@@ -33,7 +34,8 @@
   // ── 3) 새 버전 확인 ──
   let pending = null, timer = null, ticking = null;
   async function check() {
-    if (!isWeb || pending || document.hidden) return;
+    if ((!isWeb && !mac) || pending || document.hidden) return;
+    if (mac) { try { const r = await mac.checkUpdate(); if (r && newer(r.version, CUR)) { if (r.needShell) offerShell(r.version); else offer(r.version, r.notes || []); } } catch (_) {} return; }
     try {
       const r = await fetch('version.js?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) return;
@@ -63,9 +65,20 @@
     const msg = document.querySelector('#sdUpdate .sd-up-msg'); if (msg) msg.innerHTML = '<b>업데이트하는 중…</b> 저장할 것을 먼저 보냅니다';
     document.querySelectorAll('#sdUpdate button').forEach(b => b.disabled = true);
     try { if (window.sd && sd.syncNow) await Promise.race([sd.syncNow(), new Promise(r => setTimeout(r, 15000))]); } catch (_) {}
+    if (mac) {
+      try { await mac.applyUpdate(); }   // 맥 앱이 새 화면 파일을 받고 다시 엶
+      catch (e) { const m = document.querySelector('#sdUpdate .sd-up-msg'); if (m) m.textContent = '업데이트하지 못했습니다: ' + (e.message || e) + ' — 인터넷 연결을 확인해 주세요'; document.querySelectorAll('#sdUpdate button').forEach(b => b.disabled = false); pending = null; }
+      return;
+    }
     // 브라우저에 남아 있는 예전 파일을 새 파일로 바꿔 둔 뒤 새로 고침
     await Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.reload();
+  }
+
+  // 맥 앱 자체를 새로 받아야 하는 큰 업데이트
+  function offerShell(ver) {
+    pending = ver;
+    bar(`<b>새 맥 앱 ${esc(ver)}</b>이 나왔습니다<span class="sd-up-count">이번 버전은 맥 앱을 새로 설치해야 합니다. 홈페이지에서 DMG를 내려받아 주세요.</span>`, [['홈페이지 열기', 'primary', () => { window.open('https://shepherdsdesk.github.io/shepherds-desk/'); close(); }], ['나중에', '', () => { ls.set(K_SNOOZE, String(Date.now() + SNOOZE_MS)); close(); pending = null; }]]);
   }
 
   // ── 알림 띠 ──

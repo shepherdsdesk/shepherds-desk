@@ -10,6 +10,9 @@
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 
   // config.js에 주소와 공개 키를 적어 두면 모든 기기에서 로그인만 하면 됩니다.
+  // 맥 앱(단독)에서는 기본으로 '이 맥에 저장'. 설정에서 Supabase(휴대폰과 함께)로 바꿀 수 있음
+  const local = window.sdLocal || null, K_MODE = 'sd40.mode';
+  let mode = local ? (localStorage.getItem(K_MODE) || 'local') : 'cloud';
   const pre = window.SD_CONFIG || {};
   let conn = read(K_CONN) || {};
   if (pre.supabaseUrl && pre.anonKey) conn = { url: pre.supabaseUrl, anon: pre.anonKey, fixed: true };
@@ -58,6 +61,7 @@
   }
 
   window.__sdServer = async req => {
+    if (local && (mode === 'local' || req.op === 'ics')) { const r = await local.request(req); if (r && r.error && req.op !== 'ics') throw new Error(r.error); return r; }
     if (req.op === 'get') { const r = await getState('rev,state,saved_at,device'); return r ? { rev: r.rev, state: r.state, savedAt: r.saved_at, by: r.device || '', file: tag() } : { rev: 0, state: null, savedAt: null, by: '', file: tag() }; }
     if (req.op === 'rev') { const r = await getState('rev,saved_at'); return { rev: r ? r.rev : 0, savedAt: r ? r.saved_at : null }; }
     if (req.op === 'put') { const r = await putState(req.baseRev, req.stateJson, req.device); return r && r.ok ? { ...r, file: tag() } : r; }
@@ -89,22 +93,39 @@
     const box = document.createElement('div'); box.style.cssText = 'max-width:520px;margin:auto'; cover.appendChild(box);
     const field = (id, label, type, val, ph) => `<label for="${id}" style="display:block;font-weight:600;margin-top:16px">${label}</label><input id="${id}" type="${type}" value="${esc(val)}" placeholder="${esc(ph || '')}" autocomplete="${type === 'password' ? 'current-password' : 'off'}" style="width:100%;margin-top:6px;box-sizing:border-box">`;
     const signed = ready();
-    box.innerHTML = `<h1 style="margin:0 0 6px">목자의 책상 연결</h1>
-      <p class="muted" style="margin:0 0 8px">4.0부터 자료는 Supabase에 저장됩니다. ${signed ? `지금 <b>${esc(sess.email)}</b>(으)로 연결되어 있습니다.` : '처음 한 번만 로그인하면 이 기기에서 계속 이어집니다.'}</p>
+    const modeBox = local ? `<div class="sd-mode" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 6px">
+        <button type="button" data-mode="local" class="${mode === 'local' ? 'on' : ''}" style="text-align:left;padding:14px;border-radius:12px"><b>이 맥에만 저장</b><br><span class="muted" style="font-size:13px">로그인 없이 바로 씁니다. 예전 맥 앱 자료가 그대로 이어집니다.</span></button>
+        <button type="button" data-mode="cloud" class="${mode === 'cloud' ? 'on' : ''}" style="text-align:left;padding:14px;border-radius:12px"><b>휴대폰과 함께 (Supabase)</b><br><span class="muted" style="font-size:13px">맥·휴대폰·웹이 같은 자료를 봅니다. 로그인이 필요합니다.</span></button>
+      </div>` : '';
+    box.innerHTML = `<h1 style="margin:0 0 6px">${local ? '자료 저장 방식' : '목자의 책상 연결'}</h1>
+      <p class="muted" style="margin:0 0 8px">${local ? (mode === 'local' ? '지금은 <b>이 맥에만</b> 저장하고 있습니다.' : `지금은 <b>Supabase</b>${signed ? `(${esc(sess.email)})` : ''}에 저장하고 있습니다.`) : `4.0부터 자료는 Supabase에 저장됩니다. ${signed ? `지금 <b>${esc(sess.email)}</b>(으)로 연결되어 있습니다.` : '처음 한 번만 로그인하면 이 기기에서 계속 이어집니다.'}`}</p>
+      ${modeBox}<div id="cCloud" ${local && mode === 'local' ? 'hidden' : ''}>
       ${conn.fixed ? '' : field('cUrl', 'Supabase 주소', 'url', conn.url || '', 'https://abcd1234.supabase.co') + field('cAnon', '공개 키 (anon / publishable)', 'password', conn.anon || '', 'eyJ… 또는 sb_publishable_…')}
       ${field('cEmail', '이메일', 'email', (sess && sess.email) || '', '')}${field('cPw', '비밀번호', 'password', '', '')}
       <p id="cErr" role="alert" style="color:#b3402a;min-height:1.4em;margin:12px 0 4px"></p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cLogin" class="primary">로그인</button>${signed ? '<button id="cOut">로그아웃</button>' : ''}<button id="cClose">닫기</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cLogin" class="primary">로그인</button>${signed ? '<button id="cOut">로그아웃</button>' : ''}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${local ? '<button id="cFolder">자료 폴더 열기</button>' : ''}<button id="cClose">닫기</button></div>
       <div id="cMove" hidden style="margin-top:28px;padding:18px;border:1px solid var(--line,#e2ddd2);border-radius:12px;background:var(--card,#fff)">
         <h3 style="margin:0 0 6px">새 저장소가 비어 있습니다</h3>
         <p class="muted" style="margin:0 0 4px">예전 구글 앱스크립트 서버의 자료를 그대로 옮겨 올 수 있습니다. 주소와 연결 키는 맥 앱이나 3.9 웹앱의 연결 설정에 있습니다.</p>
         ${field('gUrl', '예전 Google 웹앱 주소', 'url', (read('sd390.connection') || {}).url || '', 'https://script.google.com/macros/s/…/exec')}${field('gKey', '예전 연결 키', 'password', '', '')}
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button id="gMove" class="primary">구글에서 옮겨 오기</button><button id="gSkip">새로 시작 (나중에 백업 파일 불러오기)</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">${local ? '<button id="gLocal" class="primary">이 맥의 자료 올리기</button>' : ''}<button id="gMove" class="${local ? '' : 'primary'}">구글에서 옮겨 오기</button><button id="gSkip">새로 시작 (나중에 백업 파일 불러오기)</button></div>
       </div>
-      <p class="faint" style="margin-top:28px;font-size:12.5px">자료는 이 계정으로 로그인한 사람만 볼 수 있습니다. 인터넷이 끊겨도 이 기기에 먼저 저장했다가 연결되면 맞춥니다.</p>`;
+      <p class="faint" style="margin-top:28px;font-size:12.5px">${local && mode === 'local' ? '자료는 이 맥의 자료 폴더에 저장되고, 매일 한 부씩 30일치 백업이 남습니다. 백업 파일은 설정 → 연결·백업에서 저장하고 불러올 수 있습니다.' : '자료는 이 계정으로 로그인한 사람만 볼 수 있습니다. 인터넷이 끊겨도 이 기기에 먼저 저장했다가 연결되면 맞춥니다.'}</p>`;
     document.body.appendChild(cover);
     const $ = s => box.querySelector(s), err = t => { $('#cErr').textContent = t || ''; };
     $('#cClose').onclick = () => cover.remove();
+    if ($('#cFolder')) $('#cFolder').onclick = () => local.openDataFolder();
+    box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+      const m = b.dataset.mode;
+      if (m === mode) { $('#cCloud').hidden = m === 'local'; return; }
+      if (m === 'local') {
+        if (!confirm('이 맥에 저장된 자료로 돌아갑니다. Supabase에서 고친 내용은 이 맥으로 옮겨지지 않습니다. 계속할까요?')) return;
+        mode = 'local'; localStorage.setItem(K_MODE, 'local'); localStorage.removeItem('sd.web.cache.v1'); return finish();
+      }
+      $('#cCloud').hidden = false; box.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+      if (ready()) { mode = 'cloud'; localStorage.setItem(K_MODE, 'cloud'); localStorage.removeItem('sd.web.cache.v1'); finish(); }
+    });
     if ($('#cOut')) $('#cOut').onclick = () => { if (!confirm('로그아웃하면 이 기기의 화면 자료(임시 저장)도 비웁니다. 아직 보내지 못한 변경이 있다면 먼저 백업하세요. 계속할까요?')) return; sess = null; write(K_SESS, null); localStorage.removeItem('sd.web.cache.v1'); location.reload(); };
     const finish = () => location.reload();
     $('#cLogin').onclick = async () => {
@@ -116,6 +137,7 @@
         const prevUid = sess && sess.uid;
         await login(email, pw);
         const row = await getState('rev');   // 표가 준비됐는지까지 확인
+        if (local) { mode = 'cloud'; localStorage.setItem(K_MODE, 'cloud'); localStorage.removeItem('sd.web.cache.v1'); }
         if (!conn.fixed) write(K_CONN, conn);
         if (prevUid && prevUid !== sess.uid) localStorage.removeItem('sd.web.cache.v1');   // 다른 계정 자료가 섞이지 않게
         if (!row) { $('#cMove').hidden = false; b.textContent = '로그인됨'; return; }
@@ -126,6 +148,17 @@
       }
     };
     $('#gSkip').onclick = finish;
+    if ($('#gLocal')) $('#gLocal').onclick = async () => {
+      const b = $('#gLocal'); b.disabled = true; b.textContent = '올리는 중…'; err('');
+      try {
+        const mine = await local.request({ op: 'get' });
+        if (!mine || !mine.state) throw new Error('이 맥에 저장된 자료가 없습니다');
+        const r = await putState(0, JSON.stringify(mine.state), '맥에서 올림');
+        if (!r || !r.ok) throw new Error('이미 자료가 있어 덮어쓰지 않았습니다');
+        alert('이 맥의 자료를 올렸습니다. 성도 ' + ((mine.state.people || []).length) + '명');
+        finish();
+      } catch (e) { b.disabled = false; b.textContent = '이 맥의 자료 올리기'; err('올리지 못했습니다: ' + e.message); }
+    };
     $('#gMove').onclick = async () => {
       const b = $('#gMove'), url = $('#gUrl').value.trim(), key = $('#gKey').value.trim();
       if (!gasOk(url) || !key) return err('…/exec 로 끝나는 예전 주소와 연결 키를 넣어 주세요');
@@ -144,5 +177,5 @@
   if (isAndroid && window.AndroidBridge.saveFile) {
     window.sd390SaveBlob = async (name, blob) => { const bytes = new Uint8Array(await blob.arrayBuffer()); let text = ''; for (let i = 0; i < bytes.length; i += 16384) text += String.fromCharCode(...bytes.subarray(i, i + 16384)); AndroidBridge.saveFile(name, blob.type || 'application/octet-stream', btoa(text)); };
   }
-  document.addEventListener('DOMContentLoaded', () => { if (!ready()) window.sdConfigure(); });
+  document.addEventListener('DOMContentLoaded', () => { if (mode !== 'local' && !ready()) window.sdConfigure(); });
 })();
