@@ -646,7 +646,71 @@ __mods["care-defaults"] = (function(){ var module = { exports: {} }, exports = m
 "id": "nf5",
 "event": "새가족 안부",
 "tag": "",
+"name": "기본",
 "text": "{호칭}, 교회 생활은 어떠신지요? 함께 예배드릴 수 있어 늘 감사합니다. 불편하신 점이나 궁금한 것이 있으면 언제든 말씀해 주세요.\n- {서명}"
+},
+{
+"id": "nf5-first",
+"event": "새가족 안부",
+"tag": "",
+"name": "첫 주 인사",
+"text": "{호칭}, 지난 주일 함께 예배드릴 수 있어 참 반가웠습니다. 처음이라 낯선 것이 많으셨을 텐데, 편하게 오실 수 있도록 곁에서 돕겠습니다.\n- {서명}"
+},
+{
+"id": "nf5-thanks",
+"event": "새가족 안부",
+"tag": "",
+"name": "예배 감사",
+"text": "{호칭}, 이번 주일도 함께 예배드려 주셔서 감사합니다. 말씀 가운데 받으신 은혜가 한 주 내내 힘이 되기를 기도합니다.\n- {서명}"
+},
+{
+"id": "nf5-month",
+"event": "새가족 안부",
+"tag": "",
+"name": "한 달 안부",
+"text": "{호칭}, 교회에 오신 지 한 달쯤 되었네요. 그동안 어떻게 지내셨는지 궁금합니다. 함께해 주셔서 늘 감사합니다.\n- {서명}"
+},
+{
+"id": "nf5-adapt",
+"event": "새가족 안부",
+"tag": "",
+"name": "적응 확인",
+"text": "{호칭}, 교회 생활에 조금은 익숙해지셨는지요? 주차, 예배 시간, 모임 등 불편하신 점이 있으면 편하게 알려 주세요.\n- {서명}"
+},
+{
+"id": "nf5-pray",
+"event": "새가족 안부",
+"tag": "",
+"name": "기도제목 묻기",
+"text": "{호칭}, 요즘 마음에 두고 계신 기도제목이 있으시면 나눠 주세요. 저도 이름을 부르며 함께 기도하겠습니다.\n- {서명}"
+},
+{
+"id": "nf5-group",
+"event": "새가족 안부",
+"tag": "",
+"name": "사랑방 권유",
+"text": "{호칭}, 가까운 분들과 함께 말씀을 나누는 사랑방 모임이 있습니다. 부담 없이 한번 와 보시면 좋겠어요. 원하시면 연결해 드리겠습니다.\n- {서명}"
+},
+{
+"id": "nf5-absent",
+"event": "새가족 안부",
+"tag": "",
+"name": "결석 후 안부",
+"text": "{호칭}, 지난 주일에 뵙지 못해 안부가 궁금했습니다. 별일 없으시지요? 주일에 다시 반갑게 뵙기를 기다리겠습니다.\n- {서명}"
+},
+{
+"id": "nf5-family",
+"event": "새가족 안부",
+"tag": "",
+"name": "가정 안부",
+"text": "{호칭}, 가정에 평안이 가득하시길 바랍니다. 가족분들과 함께 기도할 일이 있으면 언제든 말씀해 주세요.\n- {서명}"
+},
+{
+"id": "nf5-short",
+"event": "새가족 안부",
+"tag": "",
+"name": "짧게",
+"text": "{호칭}, 잘 지내시지요? 주일에 반갑게 뵙겠습니다. 늘 평안하세요.\n- {서명}"
 },
 {
 "id": "yb2",
@@ -1936,6 +2000,9 @@ __mods["care"] = (function(){ var module = { exports: {} }, exports = module.exp
       c.cv = CV;
     }
     for (const k of ['tags', 'stages', 'templates', 'verses', 'audiences']) if (!Array.isArray(c[k])) c[k] = clone(DEFAULTS[k]);
+    // 4.1.5: 새로 더한 기본 문구를 한 번만 넣어 줌 (지우신 문구는 다시 넣지 않음)
+    c.tplAdded = Array.isArray(c.tplAdded) ? c.tplAdded.slice() : [];
+    for (const t of DEF.templates) if (/^nf5-/.test(t.id) && !c.tplAdded.includes(t.id)) { if (!c.templates.some(x => x.id === t.id)) c.templates.push(clone(t)); c.tplAdded.push(t.id); }
     if (!c.stages.length) c.stages = clone(STAGES);
     if (!raw.nf392) migrateNf392(c);
     fixVerses393(c);
