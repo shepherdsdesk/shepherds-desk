@@ -1,0 +1,57 @@
+# Shepherd's Desk 4.0 — 매일 아침 요약 메일 + Supabase 깨우기
+# 매일 한국 시각 오전 8시 47분쯤 시작합니다 (GitHub가 몇 분 늦게 돌릴 때가 많아 9시 전후에 도착).
+# 시각을 바꾸려면 아래 cron 의 '47 23' (UTC 기준, 한국 = UTC+9)을 고치세요. 예) 오전 7시 = '0 22'
+# Actions 탭 → Morning summary → Run workflow 로 지금 바로 시험할 수 있습니다.
+name: Morning summary
+
+on:
+  schedule:
+    - cron: '47 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 한 달에 한 번 저장소에 작은 기록을 남겨 예약 실행이 꺼지지 않게 함
+
+concurrency:
+  group: morning
+  cancel-in-progress: false
+
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 요약 만들기 + Supabase 깨우기
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SD_EMAIL: ${{ secrets.SD_EMAIL }}
+          SD_PASSWORD: ${{ secrets.SD_PASSWORD }}
+        run: node app/scripts/morning.mjs
+
+      - name: 메일 보내기
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python3 app/scripts/send_mail.py
+
+      # GitHub는 60일 동안 저장소에 변화가 없으면 예약 실행을 끕니다. 매달 1일에 작은 기록을 남겨 막습니다.
+      - name: 한 달에 한 번 저장소 깨우기
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date +%d)" = "01" ]; then
+            date '+%Y-%m-%d' > .github/keepalive.txt
+            git config user.name "shepherdsdesk-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "keepalive $(date +%Y-%m)" && git push || true
+          fi

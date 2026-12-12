@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shepherd's Desk</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3e5c46">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+<aside class="side">
+  <div class="drag"></div>
+  <div class="brand">
+    <span class="brand-logo"><svg width="36" height="36" xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#dcecd6"/>
+  <path d="M100 700 Q512 640 924 700 V738 Q924 924 738 924 H286 Q100 924 100 738 Z" fill="#c9e0c1"/>
+  <g fill="#ffffff" stroke="#b9d1b1" stroke-width="10">
+    <circle cx="420" cy="500" r="92"/><circle cx="530" cy="470" r="96"/><circle cx="630" cy="520" r="84"/>
+    <circle cx="380" cy="600" r="86"/><circle cx="500" cy="615" r="98"/><circle cx="620" cy="612" r="84"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="420" cy="500" r="86"/><circle cx="530" cy="470" r="90"/><circle cx="630" cy="520" r="78"/>
+    <circle cx="380" cy="600" r="80"/><circle cx="500" cy="615" r="92"/><circle cx="620" cy="612" r="78"/>
+    <circle cx="500" cy="545" r="110"/>
+  </g>
+  <rect x="420" y="680" width="34" height="96" rx="17" fill="#3e5c46"/>
+  <rect x="566" y="680" width="34" height="96" rx="17" fill="#3e5c46"/>
+  <ellipse cx="300" cy="545" rx="74" ry="88" fill="#3e5c46" transform="rotate(-12 300 545)"/>
+  <ellipse cx="256" cy="478" rx="38" ry="20" fill="#3e5c46" transform="rotate(-30 256 478)"/>
+  <circle cx="282" cy="530" r="11" fill="#ffffff"/>
+  <path d="M760 842 V352 a96 96 0 1 0 -192 0" fill="none" stroke="#c4922f" stroke-width="44" stroke-linecap="round"/>
+  <path d="M760 842 V352 a96 96 0 1 0 -192 0" fill="none" stroke="#e2b85a" stroke-width="16" stroke-linecap="round" transform="translate(-8 -4)"/>
+</svg>
+</span>
+    <div><div class="brand-name">Shepherd's Desk</div><div class="brand-sub">목자의 책상</div></div>
+  </div>
+  <nav>
+    <button data-tab="today"><span>오늘</span><kbd>⌘1</kbd></button>
+    <button data-tab="notes"><span>메모</span><kbd>⌘2</kbd></button>
+    <button data-tab="plan"><span>일정</span><kbd>⌘3</kbd></button>
+    <button data-tab="people"><span>성도·심방</span><kbd>⌘4</kbd></button>
+    <button data-tab="care"><span>돌봄</span><b class="nbadge" id="careBadge" hidden></b><kbd>⌘5</kbd></button>
+    <button data-tab="newcomer"><span>새가족</span><b class="nbadge" id="nfBadge" hidden></b><kbd>⌘6</kbd></button>
+    <button data-tab="message"><span>문자</span><kbd>⌘7</kbd></button>
+    <button data-tab="word"><span>말씀</span><kbd>⌘8</kbd></button>
+    <button data-tab="settings"><span>설정</span><kbd>⌘,</kbd></button>
+  </nav>
+  <div class="side-widgets" id="sideW"></div>
+  <div class="side-foot">
+    <button class="quick-btn" id="quickBtn">빠른 메모 <kbd id="hk">⌘⇧M</kbd></button>
+    <div class="side-check" id="sideCheck"></div>
+  </div>
+</aside>
+<main id="view"></main>
+<div id="modal" hidden></div>
+<script>window.__sdErr = []; window.addEventListener('error', function (e) { window.__sdErr.push((e.message || '') + (e.lineno ? ' (' + e.lineno + '줄)' : '')); });</script>
+<script src="version.js"></script><script src="config.js"></script><script src="bridge.js"></script><script src="logic.js"></script>
+<script src="verses.js"></script>
+<script src="main.js"></script>
+<script src="updater.js"></script>
+<script>(function () { var need = ['Logic', 'Verses', 'App'], got = window.__sdParts || [], miss = need.filter(function (n) { return got.indexOf(n) < 0; });
+  var css = getComputedStyle(document.body).display === 'flex' || getComputedStyle(document.documentElement).getPropertyValue('--accent');
+  if (!miss.length && css) return;
+  var d = document.createElement('div'); d.style.cssText = 'position:fixed;left:20px;right:20px;top:20px;z-index:9999;background:#fff3f0;border:2px solid #c2412d;border-radius:14px;padding:18px 20px;font:15px/1.6 -apple-system,sans-serif;color:#3a1a12;box-shadow:0 10px 30px rgba(0,0,0,.15)';
+  d.innerHTML = '<b style="font-size:17px">설치가 덜 끝났습니다</b><br>' + (miss.length ? '<b>' + miss.join(', ') + '</b> 파일이 비어 있거나, 붙여 넣다 잘렸습니다. 앱스크립트에서 그 파일을 열어 내용을 모두 지우고 zip 안의 같은 이름 파일을 처음부터 끝까지 다시 붙여 넣으세요. (끝이 <code>&lt;/script&gt;</code>로 끝나야 합니다)' : '') + (!css ? '<br><b>Styles</b> 파일이 비어 있습니다.' : '') + (window.__sdErr.length ? '<br><span style="font-size:12.5px;color:#8a4a3a">오류: ' + window.__sdErr.slice(0, 3).join(' / ') + '</span>' : '');
+  document.body.appendChild(d); })();</script>
+</body>
+</html>
