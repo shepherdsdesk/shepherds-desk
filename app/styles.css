@@ -1309,3 +1309,24 @@ body.rail .side-check, body.rail .side-widgets { display:none; }
 /* 휴대폰: 둥근 + 단추만 (글자를 덜 가리게) */
 body.mobile #mfab { width:52px; height:52px; padding:0; border-radius:50%; font-size:26px; line-height:52px; text-align:center; }
 [data-swpane][hidden] { display:none !important; }
+
+/* ───── 4.0.5 오늘 확인할 일 줄 ───── */
+.review-row { display:flex; align-items:center; gap:10px; }
+.review-row .rk { flex:none; width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; }
+.review-row.kind-birth .rk { background:#fbf1dc; color:#a87414; }
+.review-row.kind-nc .rk { background:#e6f1e4; color:#3e6b44; }
+.review-row.kind-care .rk { background:#f6e6e3; color:#a5493b; }
+.review-row .review-main { flex:1; min-width:0; }
+.review-row .rn { display:flex; align-items:baseline; gap:6px; min-width:0; }
+.review-row .rn .text-button { flex:none; }
+.review-row .rg { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.review-row .review-main p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.review-row .ra { flex:none; display:flex; gap:6px; align-items:center; }
+.review-row .icon-btn { width:34px; height:34px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+.dtag { flex:none; font-size:11px; font-weight:600; padding:1px 6px; border-radius:6px; line-height:1.6; align-self:center; }
+.dtag.d0 { background:var(--accent); color:#fff; }
+.dtag.d1 { background:#f3e3b8; color:#7a5a12; }
+.dtag.d2 { background:var(--past-soft,#efe9dc); color:var(--ink2); }
+.dtag.dl { background:#f6e0db; color:#9c3b2c; }
+:root[data-sd-theme="evening"] .review-row.kind-birth .rk, :root[data-sd-theme="evening"] .review-row.kind-nc .rk, :root[data-sd-theme="evening"] .review-row.kind-care .rk { background:rgba(255,255,255,.08); }
+.review-row .review-main p .rg { color:var(--ink3); }
