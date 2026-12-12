@@ -1550,7 +1550,78 @@ function bindCare(box) {
     if (x.classList.contains('on')) return act('care.undo', { key: x.dataset.done }).then(() => toast('챙김 표시를 지웠습니다'));
     recordModal({ pid: x.dataset.pid, why: x.dataset.type, ev: Care.ITEM_EVENT[x.dataset.type], doneKey: x.dataset.done, name: x.dataset.name });
   });
+  $$('[data-togroup]', box).forEach(x => x.onclick = e => { e.stopPropagation(); toGroupModal(x.dataset.togroup); });
   bindExtLinks(box);
+}
+
+// ── 4.1.11: 새가족을 사랑방으로 보내기 — 사랑방·사랑방장 이름으로 찾아 고르고, 정착 처리와 두 문자까지 ──
+const leaderWords = () => String(CC().leaderRole || '사랑방장').split(/[,·\/]/).map(x => x.trim()).filter(Boolean);
+const isLeader = p => { const w = leaderWords(), r = String(p.role || ''); return !!r && w.some(x => r.includes(x)); };
+function groupList() {
+  const m = new Map();
+  for (const p of S.people) { if (p.hidden || !p.group) continue; const g = m.get(p.group) || { name: p.group, n: 0, leaders: [] }; g.n++; if (isLeader(p)) g.leaders.push(p); m.set(p.group, g); }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+}
+const leaderLabel = g => g.leaders.length ? g.leaders.map(l => `${l.name} ${l.title || ''}`.trim()).join(', ') : `${leaderWords()[0]} 미지정`;
+function toGroupModal(pid) {
+  const p = S.people.find(x => x.id === pid); if (!p) return;
+  const all = groupList(), G = gName();
+  let q = '', pick = null;
+  modal(`<h3>${esc(p.name)} ${esc(p.title || '')}님을 어느 ${esc(G)}으로 보낼까요?</h3>
+    <input type="search" id="tgQ" class="full-width" placeholder="${esc(G)} 또는 ${esc(leaderWords()[0])} 이름 (일부만 적어도 됩니다)">
+    <div class="tg-list" id="tgList"></div>
+    <div class="tg-pick" id="tgPick"></div>
+    <div class="btns"><button id="tgCancel">취소</button><button class="primary" id="tgOk" disabled>${esc(G)}으로 보내기</button></div>`);
+  $('#modal .box').classList.add('tgbox');
+  const norm = x => String(x || '').replace(/\s/g, '').toLowerCase();
+  const draw = () => {
+    const k = norm(q), rows = k ? all.filter(g => norm(g.name).includes(k) || g.leaders.some(l => norm(l.name).includes(k))) : all;
+    $('#tgList').innerHTML = rows.length ? rows.map(g => `<button class="tg-row ${pick && pick.name === g.name ? 'on' : ''}" data-g="${esc(g.name)}"><b>${esc(g.name)}</b><span>${esc(leaderLabel(g))}</span><em>${g.n}명</em></button>`).join('') : `<div class="empty">찾는 ${esc(G)}이 없습니다. 새 이름으로 보내려면 그대로 적고 Enter를 누르세요.</div>`;
+    $$('#tgList [data-g]').forEach(b => b.onclick = () => { pick = all.find(g => g.name === b.dataset.g); draw(); });
+    const L = pick && pick.leaders[0];
+    $('#tgPick').innerHTML = pick ? `고른 ${esc(G)}: <b>${esc(pick.name)}</b> · ${esc(leaderLabel(pick))}${L && phoneOf(L) ? ' · ' + esc(phoneOf(L)) : ''}` : '';
+    $('#tgOk').disabled = !pick;
+  };
+  $('#tgQ').oninput = e => { q = e.target.value; draw(); };
+  $('#tgQ').onkeydown = e => { if (e.key === 'Enter' && q.trim() && !pick) { pick = { name: q.trim(), n: 0, leaders: [] }; draw(); } };
+  $('#tgCancel').onclick = closeModal;
+  $('#tgOk').onclick = async () => {
+    if (!pick) return; $('#tgOk').disabled = true;
+    const today = TODAY(), g = pick, L = g.leaders;
+    await act('person.update', { id: pid, group: g.name });
+    const row = p.nc ? Care.stageRow(S, S.people.find(x => x.id === pid), today) : null;
+    const st = row && (row.stages.find(x => x.tpl === '소그룹 연결') || row.stages.find(x => x.key === 'group'));
+    if (st && !st.done) await act('nc.stage', { id: pid, key: st.key, done: true });
+    if (p.nc) await act('nc.status', { id: pid, status: '정착' });
+    await act('contact.add', { personId: pid, kind: '기타', date: today, note: `${g.name} 연결${L.length ? ' (' + leaderWords()[0] + ' ' + L.map(l => l.name).join(', ') + ')' : ''}` });
+    closeModal(); toast(`${p.name}님을 ${g.name}으로 보내고 정착으로 바꿨습니다`);
+    toGroupMessages(pid, g);
+  };
+  draw(); setTimeout(() => $('#tgQ').focus(), 50);
+}
+function toGroupMessages(pid, g) {
+  const p = S.people.find(x => x.id === pid); if (!p) return;
+  const today = TODAY(), c = CC();
+  const r = (Care.recipients(S, today, { event: '소그룹 연결', mode: 'person', all: true, verse: { mode: 'none' }, edits: {}, vper: {} }) || []).find(x => x.p.id === pid);
+  const L = g.leaders || [], nc = p.nc || {};
+  const sig = c.signature || ([c.church, c.dept, c.minister].filter(Boolean).length ? [c.church, c.dept, c.minister].filter(Boolean).join(' ') + ' 드림' : '');
+  const intro = L.map(l => {
+    const info = [`등록 ${nc.start || ''}`.trim(), nc.leader ? '인도 ' + nc.leader : '', phoneOf(p) ? '연락처 ' + phoneOf(p) : '', nc.memo || p.memo || ''].filter(x => x && x !== '등록').join(' · ');
+    return { l, key: Care.sentKey('새가족 소개', l.id, today) + '|' + pid, text: `${l.name} ${Care.titleOf ? Care.titleOf(l, c) : (l.title || '')}님, ${p.name} ${p.title || c.basicTitle || '성도'}님이 우리 ${g.name}에 함께하시게 되었습니다.${info ? '\n' + info : ''}\n따뜻하게 맞아 주시고, 이번 주에 먼저 인사 전해 주시면 감사하겠습니다.${sig ? '\n- ' + sig : ''}` };
+  });
+  const card = (who, ph, key, personId, ev, name, text, i) => `<div class="tg-msg"><div class="row"><b>${esc(who)}</b><span class="faint grow">${esc(ph || '연락처 없음')}</span></div>
+    <textarea class="msg-text" data-tgt="${i}" rows="4">${esc(text)}</textarea>
+    <div class="row" style="gap:6px;justify-content:flex-end"><button class="small" data-tgc="${i}">${ico('copy', 13)} 복사</button>${ph ? `<a class="btnlike" data-ext="1" data-tga="${i}" data-sent="${esc(key)}" data-pid="${esc(personId)}" data-ev="${esc(ev)}" data-name="${esc(name)}" data-text="${esc(text)}" href="${esc(smsHref(ph, text))}" target="_top">${ico('msg', 13)} 메시지 앱</a>` : ''}</div></div>`;
+  const items = [];
+  if (r) items.push(['새가족 · ' + p.name, phoneOf(p), r.key, pid, '소그룹 연결', p.name, r.text]);
+  for (const x of intro) items.push([`${leaderWords()[0]} · ${x.l.name}`, phoneOf(x.l), x.key, x.l.id, '새가족 소개', x.l.name, x.text]);
+  if (!items.length) return;
+  modal(`<h3>${esc(g.name)} 연결 문자</h3><p class="muted">새가족에게 연결 소식을, ${esc(leaderWords()[0])}에게 소개를 보냅니다. 문구는 고쳐서 보낼 수 있습니다.</p>${L.length ? '' : `<p class="warn">이 ${esc(gName())}의 ${esc(leaderWords()[0])}을 찾지 못했습니다. 성도 정보의 그룹직책을 확인해 주세요.</p>`}
+    ${items.map((it, i) => card(...it, i)).join('')}<div class="btns"><button class="primary" id="tgDone">닫기</button></div>`);
+  $('#modal .box').classList.add('tgbox');
+  $$('#modal [data-tgt]').forEach(t => t.oninput = () => { const i = +t.dataset.tgt, a = $(`#modal [data-tga="${i}"]`); items[i][6] = t.value; if (a) { a.dataset.text = t.value; a.href = smsHref(items[i][1], t.value); } });
+  $$('#modal [data-tgc]').forEach(b => b.onclick = async () => { if (await copyText(items[+b.dataset.tgc][6])) toast('복사했습니다'); });
+  $('#tgDone').onclick = closeModal; bindExtLinks($('#modal'));
 }
 // 챙긴 것 기록하기 (✓) — 전화·문자·심방·기타 + 메모 · 심방을 고르면 심방 기록에도 남김
 const VISIT_TYPE = { '생일': '생일', '장례': '장례', '장례 후 위로': '장례', '기일': '장례', '문안': '환우', '입원·수술': '환우', '퇴원': '환우', '이사': '이사', '이사 후 심방': '이사', '개업': '개업', '개업 기념': '개업', '출산': '출산', '새가족': '새가족', '어르신 안부': '어르신' };
@@ -1852,7 +1923,7 @@ function nfCard(r) {
   return `<div class="nf"><div class="nf-top">${avatar(p.name)}<div class="li-main" data-card="${p.id}"><div class="li-title">${pName(p)}${r.late && r.status === '진행' ? ' <span class="tg red">확인일 지남</span>' : ''}${r.status !== '진행' ? ` <span class="tg ${r.status === '정착' ? 'green' : ''}">${esc(r.status)}</span>` : ''}</div>
       <div class="li-meta">등록 ${dotD(r.reg)} · ${r.weeks}주째 · ${r.doneCount}/${r.stages.length} 단계${p.nc.leader || p.guide ? ' · 인도 ' + esc(p.nc.leader || p.guide) : ''}${p.group ? ' · ' + esc(p.group) : ''}${p.nc.memo ? ' · ' + esc(p.nc.memo) : ''}</div></div>
       <div class="li-acts">${telA(p)}${msgB(p.id, r.next && r.next.tpl)}<button class="ib" data-nfedit="${p.id}" title="고치기">${ico('pen')}</button></div></div>
-    <div class="nf-next-line">${r.status==='진행'&&r.next?`<span>다음: <b>${esc(r.next.name)}</b> · ${r.next.due?dotD(r.next.due):'기한 미정'}</span><button class="small" data-step="${p.id}" data-k="${r.next.key}">진행 기록</button>`:'<span>현재 상태: '+esc(r.status)+'</span>'}</div><details class="nf-timeline"><summary>전체 진행 과정 · ${r.doneCount}/${r.stages.length} 단계</summary><div class="steps" style="--n:${r.stages.length}">${steps}</div>${sess}${msgs}</details></div>`;
+    <div class="nf-next-line">${r.status==='진행'&&r.next?`<span>다음: <b>${esc(r.next.name)}</b> · ${r.next.due?dotD(r.next.due):'기한 미정'}</span><span class="nf-btns"><button class="small" data-step="${p.id}" data-k="${r.next.key}">진행 기록</button><button class="small" data-togroup="${p.id}">${esc(gName())}으로 보내기</button></span>`:'<span>현재 상태: '+esc(r.status)+'</span>'+(r.status==='진행'?`<button class="small" data-togroup="${p.id}">${esc(gName())}으로 보내기</button>`:'')}</div><details class="nf-timeline"><summary>전체 진행 과정 · ${r.doneCount}/${r.stages.length} 단계</summary><div class="steps" style="--n:${r.stages.length}">${steps}</div>${sess}${msgs}</details></div>`;
 }
 function renderNewcomer() {
   const today = TODAY(), rows = Care.newcomers(S, today), cnt = { 진행: 0, 정착: 0, 중단: 0 };
@@ -3128,6 +3199,7 @@ async function renderSettings() {
             <label>사역자 이름</label><input type="text" data-cs="minister" value="${esc(st.care.minister)}" placeholder="예) 홍길동 목사">
             <label>서명</label><input type="text" data-cs="signature" value="${esc(st.care.signature)}" placeholder="비우면 '교회 부서 사역자 드림'">
             <label>소그룹 명칭</label><input type="text" data-cs="groupName" value="${esc(st.care.groupName)}" placeholder="사랑방 · 구역 · 목장">
+            <label>소그룹 리더 직책</label><input type="text" data-cs="leaderRole" value="${esc(st.care.leaderRole || '사랑방장')}" placeholder="그룹직책에 적힌 말 · 여러 개는 쉼표 (예: 사랑방장, 구역장, 목자)">
             <label>기본 호칭</label><input type="text" data-cs="basicTitle" value="${esc(st.care.basicTitle)}" placeholder="직분이 없는 분을 부르는 말 (성도)">
             <label>문자 호칭</label><label class="cap-opt"><input type="checkbox" data-cb="msgBaseTitle" ${st.care.msgBaseTitle !== false ? 'checked' : ''}> 문자에서는 기본 직분으로 부르기 <span class="faint">(원로장로·은퇴권사·서리집사·부목사 → 장로님·권사님·집사님·목사님)</span></label>
             <label>아침 알림</label><div class="row"><label class="cap-opt"><input type="checkbox" data-cb="alertOn" ${st.care.alertOn ? 'checked' : ''}> 매일</label><input type="time" data-cs="alertTime" value="${esc(st.care.alertTime)}"><span class="faint">에 오늘 챙길 일 알리기</span></div>

@@ -2306,7 +2306,7 @@ __mods["care"] = (function(){ var module = { exports: {} }, exports = module.exp
     { key: 'settle', name: '정착 확인', days: 119, tpl: '새가족 안부' }
   ];
   const DEFAULTS = {
-    cv: CV, church: '', dept: '', minister: '', groupName: '사랑방', signature: '', basicTitle: '성도', msgBaseTitle: true,
+    cv: CV, church: '', dept: '', minister: '', groupName: '사랑방', leaderRole: '사랑방장', signature: '', basicTitle: '성도', msgBaseTitle: true,
     alertOn: true, alertTime: '09:00', previewDays: 7, pastDays: 3, visitCycleDays: 180,
     newcomerDays: 60, autoNewcomer: true, elderAge: 70, oldAge: 80, elderCycle: 30, milestoneMode: '세는나이',
     followDeath: [7, 30], followHosp: [3, 7, 14], followMove: [14],
