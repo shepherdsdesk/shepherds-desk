@@ -11,6 +11,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 if (!(process.env.SUPABASE_URL || '').trim()) { console.log('아직 GitHub 비밀값(SUPABASE_URL 등)을 넣지 않아 건너뜁니다'); fs.writeFileSync(path.join(here, 'mail.json'), JSON.stringify({ skip: true })); process.exit(0); }
 const need = k => { const v = (process.env[k] || '').trim(); if (!v) throw new Error(`GitHub 비밀값 ${k} 이(가) 비어 있습니다`); return v; };
 const URL_ = need('SUPABASE_URL').replace(/\/+$/, ''), KEY = need('SUPABASE_ANON_KEY');
+// 로그인 비밀번호(SD_PASSWORD)를 아직 넣지 않았으면: 깨우기만 하고 메일은 건너뜀
+if (!(process.env.SD_PASSWORD || '').trim()) {
+  const r = await fetch(URL_ + '/rest/v1/sd_heartbeat?select=last_run&limit=1', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } });
+  console.log('Supabase 깨우기 요청: 응답 ' + r.status + ' (로그인 비밀번호가 없어 요약 메일은 건너뜀)');
+  if (!r.ok) process.exit(1);
+  fs.writeFileSync(path.join(here, 'mail.json'), JSON.stringify({ skip: true }));
+  process.exit(0);
+}
 const EMAIL = need('SD_EMAIL'), PASSWORD = need('SD_PASSWORD');
 
 async function call(p, opt = {}, token) {
