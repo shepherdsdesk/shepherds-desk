@@ -3645,8 +3645,8 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   }
   function todayCard(){
     if(!visible())return `<div class="card review-today"><h2>오늘 확인할 일</h2>${hint('성도·심방에서 잠금을 해제하면 확인할 수 있습니다.')}</div>`;
-    const g=splitRows(Pastoral.classify(S,TODAY(),Care).today),total=g.birth.length+g.care.length+g.nc.length;
-    const col=(key,title,rows,empty)=>`<section class="today-col"><h3>${title} <span class="count">${rows.length}</span></h3>${rows.slice().sort((a,b)=>rowOn(a)-rowOn(b)).slice(0,4).map(rowHtml).join('')||`<div class="empty">${empty}</div>`}${rows.length>4?`<button class="morebtn" data-review-go="${key}">나머지 ${rows.length-4}명 보기</button>`:''}</section>`;
+    const g=splitRows(Pastoral.classify(S,TODAY(),Care).today),total=[...g.birth,...g.care,...g.nc].filter(r=>!rowOn(r)).length;
+    const col=(key,title,rows,empty)=>`<section class="today-col"><h3>${title} <span class="count">${rows.filter(r=>!rowOn(r)).length}</span></h3>${rows.slice(0,4).map(rowHtml).join('')||`<div class="empty">${empty}</div>`}${rows.length>4?`<button class="morebtn" data-review-go="${key}">나머지 ${rows.length-4}명 보기</button>`:''}</section>`;
     return `<div class="card review-today"><h2>오늘 확인할 일 <span class="count">${total}</span><span class="grow"></span><button class="ghost small" data-review-care>전체 보기</button></h2><div class="today-cols">${col('birth','생일',g.birth,'오늘 생일인 분이 없습니다.')}${col('nc','새가족',g.nc,'오늘 챙길 새가족 단계가 없습니다.')}${col('care','돌봄',g.care,'오늘 확인할 돌봄이 없습니다.')}</div></div>`;
   }
   function bindToday(root){bindContacts(root);$$('[data-review-care]',root).forEach(b=>b.onclick=()=>{ui.care='today';go('care');});$$('[data-review-go]',root).forEach(b=>b.onclick=()=>{const k=b.dataset.reviewGo;if(k==='nc')return go('newcomer');ui.care=k==='birth'?'birth':'today';go('care');});}

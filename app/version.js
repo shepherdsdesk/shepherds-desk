@@ -1,6 +1,6 @@
 // Shepherd's Desk — 버전 (새로 올릴 때 이 파일만 고치면 모든 기기에 업데이트 알림이 갑니다)
 // 형식: 큰변화.기능.고침  예) 4.0.0 → 4.0.1(고침) → 4.1.0(기능 추가)
-window.SD_VERSION = '4.1.2';
+window.SD_VERSION = '4.1.3';
 window.SD_RELEASE = {
   date: '2026-12-12',
   notes: [
