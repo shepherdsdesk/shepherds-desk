@@ -79,6 +79,9 @@
   }
   function close() { clearTimeout(timer); document.getElementById('sdUpdate')?.remove(); }
 
+  // 인터넷이 끊겨도 열리게 (홈 화면 앱 · 맥 앱 모두)
+  if (isWeb && location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
   window.sdCheckUpdate = () => { ls.set(K_SNOOZE, '0'); pending = null; return check(); };
   document.addEventListener('DOMContentLoaded', () => {
     showVersion(); announce();
