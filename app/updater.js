@@ -100,6 +100,7 @@
     showVersion(); announce();
     setTimeout(check, 20000); setInterval(check, CHECK_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    let lastFocus = 0; window.addEventListener('focus', () => { if (Date.now() - lastFocus > 5 * 60 * 1000) { lastFocus = Date.now(); check(); } });
   });
   if (document.readyState !== 'loading') { showVersion(); announce(); setTimeout(check, 20000); setInterval(check, CHECK_MS); }
 })();
