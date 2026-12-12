@@ -3491,7 +3491,8 @@ window.__sdParts = (window.__sdParts || []).concat('App');
     }
     function due(pid,reason){if(!reason.date)return;if(reason.date<=today)add('today',pid,reason);else if(reason.date<=weekEnd)add('week',pid,reason);}
     const board=Care.board(state,today);
-    for(const item of board.items)if(!item.done)due(item.p.id,{type:'occasion',ref:item.key,label:(item.date===today?'오늘 ':item.date<today?'확인일 지난 ':'예정 ')+item.type,rank:item.date===today?0:2,date:item.date,event:Care.ITEM_EVENT[item.type]});
+    const cd=state.careDone||{},doneToday=k=>{const v=cd[k];if(!v)return false;const d=new Date(v);return !isNaN(d)&&ymd(d)===today;};
+    for(const item of board.items)if(!item.done||doneToday(item.key))due(item.p.id,{done:!!item.done,type:'occasion',ref:item.key,label:(item.date===today?'오늘 ':item.date<today?'확인일 지난 ':'예정 ')+item.type,rank:item.date===today?0:2,date:item.date,event:Care.ITEM_EVENT[item.type]});
     for(const t of state.todos||[])if(!t.done&&t.personId&&t.due&&(t.follow||t.pastoralContact===true))due(t.personId,{type:'todo',ref:t.id,label:'후속 연락 · '+t.text,rank:1,date:t.due});
     for(const p of people.values())for(const prayer of prayers(p))if(prayer.status==='open'&&prayer.nextDate)due(p.id,{type:'prayer',ref:prayer.id,label:'기도 확인 · '+prayer.text,rank:1,date:prayer.nextDate});
     for(const row of board.newcomers)if(row.status==='진행'&&row.next&&row.next.state!=='locked'&&row.next.due)due(row.p.id,{type:'newcomer',ref:row.next.key,label:'새가족 · '+row.next.name,rank:2,date:row.next.due,event:row.next.tpl});
@@ -3620,10 +3621,13 @@ window.__sdParts = (window.__sdParts || []).concat('App');
     if(d===0)return'<span class="dtag d0">오늘</span>';if(d===1)return'<span class="dtag d1">내일</span>';if(d>1)return`<span class="dtag d2">${d}일 뒤</span>`;return`<span class="dtag dl">${-d}일 지남</span>`;}
   function rowDate(row){return(row.items||[]).map(x=>x.date).filter(Boolean).sort()[0]||row.date;}
   function rowEvent(row){const it=(row.items||[]).find(x=>x.event);return it?it.event:(row.event||'');}
+  // 4.1.2: 체크한 줄은 그날 하루 '챙김' 표시로 남음 (생일 등은 그 항목 키, 나머지는 '확인|성도|날짜' 키)
+  function rowKey(row){const occ=(row.items||[]).find(x=>x.type==='occasion'&&x.ref&&!x.done)||(row.items||[]).find(x=>x.type==='occasion'&&x.ref);return occ?occ.ref:`확인|${row.p.id}|${TODAY()}`;}
+  function rowOn(row){return !!(S.careDone||{})[rowKey(row)];}
   function rowHtml(row){const k=rowKind(row),ev=rowEvent(row);
-    const occ=(row.items||[]).find(x=>x.type==='occasion'&&x.ref),dk=occ?occ.ref:'',on=!!(dk&&(S.careDone||{})[dk]);
+    const dk=rowKey(row),on=rowOn(row);
     const chk=`<button class="ib check ${on?'on':''}" data-review-check="${esc(row.p.id)}" data-key="${esc(dk)}" data-why="${esc(row.reasons[0]||'연락')}" data-ev="${esc(ev)}" title="${on?'되돌리기':'챙겼어요'}" aria-label="${esc(row.p.name)}님 챙김 표시">${ico('check',15,2.6)}</button>`;
-    return `<article class="review-row kind-${k}"><span class="rk" title="${k==='birth'?'생일':k==='nc'?'새가족':'돌봄'}">${rowSvg(k)}</span><div class="review-main"><div class="rn">${dayTag(rowDate(row))}<button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)} ${esc(row.p.title||'')}</button></div><p>${row.p.group?`<span class="rg">${esc(row.p.group)}</span> · `:''}${esc(row.reasons.join(' · '))}</p></div><div class="ra"><button class="icon-btn" data-review-msg="${esc(row.p.id)}" data-ev="${esc(ev)}" title="문자 보내기" aria-label="${esc(row.p.name)}님께 문자">${rowSvg('msg')}</button>${chk}</div></article>`;}
+    return `<article class="review-row kind-${k}${on?' is-done':''}"><span class="rk" title="${k==='birth'?'생일':k==='nc'?'새가족':'돌봄'}">${rowSvg(k)}</span><div class="review-main"><div class="rn">${dayTag(rowDate(row))}<button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)} ${esc(row.p.title||'')}</button></div><p>${row.p.group?`<span class="rg">${esc(row.p.group)}</span> · `:''}${esc(row.reasons.join(' · '))}</p></div><div class="ra"><button class="icon-btn" data-review-msg="${esc(row.p.id)}" data-ev="${esc(ev)}" title="문자 보내기" aria-label="${esc(row.p.name)}님께 문자">${rowSvg('msg')}</button>${chk}</div></article>`;}
   function bindRowMsg(root){$$('[data-review-msg]',root).forEach(b=>b.onclick=()=>{const ev=b.dataset.ev,evs=Care.events(CC());msgUi.selectedIds={[b.dataset.reviewMsg]:true};msgUi.onlySelected=true;msgUi.edits={};msgUi.step=2;go('message:'+(ev&&evs.includes(ev)?ev:'__custom'));});}
   function bindContacts(root){bindRowMsg(root);$$('[data-review-card]',root).forEach(b=>b.onclick=()=>go('people:'+b.dataset.reviewCard));$$('[data-review-contact]',root).forEach(b=>b.onclick=()=>contactMenu(b.dataset.reviewContact));
     $$('[data-review-check]',root).forEach(b=>b.onclick=e=>{e.stopPropagation();const key=b.dataset.key;
@@ -3642,7 +3646,7 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   function todayCard(){
     if(!visible())return `<div class="card review-today"><h2>오늘 확인할 일</h2>${hint('성도·심방에서 잠금을 해제하면 확인할 수 있습니다.')}</div>`;
     const g=splitRows(Pastoral.classify(S,TODAY(),Care).today),total=g.birth.length+g.care.length+g.nc.length;
-    const col=(key,title,rows,empty)=>`<section class="today-col"><h3>${title} <span class="count">${rows.length}</span></h3>${rows.slice(0,4).map(rowHtml).join('')||`<div class="empty">${empty}</div>`}${rows.length>4?`<button class="morebtn" data-review-go="${key}">나머지 ${rows.length-4}명 보기</button>`:''}</section>`;
+    const col=(key,title,rows,empty)=>`<section class="today-col"><h3>${title} <span class="count">${rows.length}</span></h3>${rows.slice().sort((a,b)=>rowOn(a)-rowOn(b)).slice(0,4).map(rowHtml).join('')||`<div class="empty">${empty}</div>`}${rows.length>4?`<button class="morebtn" data-review-go="${key}">나머지 ${rows.length-4}명 보기</button>`:''}</section>`;
     return `<div class="card review-today"><h2>오늘 확인할 일 <span class="count">${total}</span><span class="grow"></span><button class="ghost small" data-review-care>전체 보기</button></h2><div class="today-cols">${col('birth','생일',g.birth,'오늘 생일인 분이 없습니다.')}${col('nc','새가족',g.nc,'오늘 챙길 새가족 단계가 없습니다.')}${col('care','돌봄',g.care,'오늘 확인할 돌봄이 없습니다.')}</div></div>`;
   }
   function bindToday(root){bindContacts(root);$$('[data-review-care]',root).forEach(b=>b.onclick=()=>{ui.care='today';go('care');});$$('[data-review-go]',root).forEach(b=>b.onclick=()=>{const k=b.dataset.reviewGo;if(k==='nc')return go('newcomer');ui.care=k==='birth'?'birth':'today';go('care');});}

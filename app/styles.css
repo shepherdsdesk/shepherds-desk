@@ -1333,3 +1333,5 @@ body.mobile #mfab { width:52px; height:52px; padding:0; border-radius:50%; font-
 
 /* 4.1.1: 오늘 화면 동그라미 체크 복원 */
 .review-row .ra .ib.check{width:30px;height:30px;margin:2px;flex:none;}
+.review-row.is-done .review-main{opacity:.5;}
+.review-row.is-done .review-main .text-button{text-decoration:line-through;text-decoration-thickness:1px;}
