@@ -731,7 +731,8 @@ body.tz-editing .tcard.dragging { opacity: .35; }
 .gv-r { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-weight: 400; }
 
 /* 3.7 — 휴무 바꾸기 · 새 버전 띠 */
-.offbtn { font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px dashed currentColor; padding: 0; min-height: 0; cursor: pointer; }
+.offbtn { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; min-height: 0; height: auto; line-height: inherit; cursor: pointer; }
+.offbtn:hover { color: var(--accent); }   /* 4.1.13: 점선 밑줄 없이 시간 글자와 똑같이 */
 .linkbtn { font: inherit; color: var(--accent, #3e5c46); background: none; border: 0; padding: 0; min-height: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .offdays { display: flex; flex-wrap: wrap; gap: 6px; }
 .offday { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-weight: 500; }
