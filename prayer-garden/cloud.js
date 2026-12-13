@@ -4,7 +4,7 @@ import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} f
 import {getFirestore,doc,getDoc,setDoc,collection,getDocs,deleteDoc,updateDoc,writeBatch,query,where} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
 const ready=new Promise(resolve=>{let stop=onAuthStateChanged(auth,()=>{resolve();stop()})});
-const defaults={theme:'christmas',particles:'snow',effect:'fall',count:6,duration:25,mode:'sequential',shapes:['gift','star','note'],approval:false,event:'성탄 기도정원',background:'',orientation:'auto',speed:'normal',qr:true,inputMode:'both',submitMode:'direct'};
+const defaults={theme:'christmas',particles:'snow',effect:'fall',count:6,duration:25,mode:'sequential',shapes:['gift','star','note'],approval:false,event:'성탄 기도정원',background:'',orientation:'auto',speed:'normal',qr:true,inputMode:'both',submitMode:'direct',title:'기도의 정원',subtitle:'우리의 기도를 주님께 올려드립니다',footer:'함께 기도합니다',layout:'organic',motionIntensity:'gentle',autoCount:true};
 const admin=()=>!!auth.currentUser?.emailVerified;
 window.gardenLogin=async()=>{await ready;await signInWithPopup(auth,new GoogleAuthProvider());try{await getDocs(collection(db,'prayers'))}catch(e){await signOut(auth);throw Error('등록된 관리자 계정만 사용할 수 있습니다.')}};
 window.gardenLogout=()=>signOut(auth);
