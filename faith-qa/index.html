@@ -1,4 +1,4 @@
-<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>믿음 문답 · 할렐루야교회 4.2</title>
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>믿음 문답 · 할렐루야교회 4.3</title>
 <style>
 
 *{box-sizing:border-box}body{margin:0;background:#ebedee;color:#243431;font:15px system-ui;word-break:keep-all}nav,aside,footer{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px}button,select{font:inherit;color:inherit;padding:10px 15px;background:white;border:1px solid #85918d55;border-radius:10px;cursor:pointer}button:hover{box-shadow:0 0 0 2px #c69352}nav .on,footer .on{background:#243431;color:white}main{margin:auto;width:min(1180px,97%);container-type:inline-size}article{background:var(--bg);color:var(--ink);border-radius:16px;overflow:hidden;position:relative;min-height:56.25cqw;display:flex;flex-direction:column;padding:3cqw 5cqw;box-shadow:0 12px 32px #17272314;font-family:var(--font)}header,section{display:flex;align-items:center;justify-content:space-between}header{font:600 max(13px,1.35cqw) system-ui;letter-spacing:.04em}section{flex:1;flex-direction:column;justify-content:center;text-align:center;padding:3cqw 0;gap:2cqw}h1,h2,p{margin:0}h1{font-size:var(--big);letter-spacing:-.05em;line-height:1.38}p{font-size:max(16px,calc(var(--big)*.41));line-height:1.6}div{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5cqw;width:100%}div button{padding:0 0 2cqw;overflow:hidden;background:var(--paper);border:0;border-radius:1.5cqw;font-size:max(21px,calc(var(--big)*.52))}svg{display:block;width:100%;margin-bottom:1.4cqw}article button{background:var(--paper)}.a{--bg:#faf6ec;--ink:#164937;--paper:#fff}.b{--bg:#f7faff;--ink:#143969;--paper:#e4eeff}.b section{align-items:flex-start;text-align:left}.b div{grid-template-columns:1fr 1fr}.b div button{display:flex;align-items:center;padding:0;gap:3cqw;border-radius:0}.b svg{width:36%;margin:0}.c{--bg:radial-gradient(ellipse at bottom,#284872,#101c34 70%);--ink:#fff2cf;--paper:#ffffff14}.c div button{border:1px solid #ffd89266;border-radius:12cqw 12cqw 1cqw 1cqw}.c svg{opacity:.87}.d{--bg:#fff7f1;--ink:#492d36;--paper:#fff}.d div button{border:2px solid;border-radius:2cqw;box-shadow:4px 5px #492d36}.d svg{border-bottom:2px solid}.d h1{transform:rotate(-2deg)}small{font:600 max(14px,1.5cqw) system-ui}output{font-size:max(20px,calc(var(--big)*.63));line-height:1.55;padding:2cqw;border-top:1px solid;max-width:95%}aside{padding-top:0}footer{margin-top:9px}label{display:flex;align-items:center;gap:6px}
@@ -88,13 +88,13 @@ function tick(){let a=$('clock'),n=Math.floor((Date.now()-start)/1000);if(a)a.te
 setInterval(tick,1000)
 function render(){if(screenOnly)return;controls();mirror();
 stage.style.setProperty('--weight',db.f===1?400:700);stage.className='abcd'[db.t];stage.style.setProperty('--font',db.f===0?'"AppleMyungjo","Batang","Noto Serif CJK KR",serif':'"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif' );stage.style.setProperty('--big','max('+db.z*.46+'px,'+db.z/11.8+'cqw)')
-$('admin').hidden=area<0||area===1
+$('admin').hidden=area<0||area===1||(area===2&&!isLeader())
 if(area<0)return portal()
 if(page===3)return paper()
 let long=false;let body='',tag='',foot='',line=''
 if(!page){tag='과정 선택';body='<h1>'+titles[area]+'</h1><p>'+choices[area]+'</p><div>'+courses.map((n,i)=>area===1&&i===2?'':btn(art(i)+n,'pick('+i+')')).join('')+'</div>';foot=area===1?'유아세례 별도 시험지 없음 · 답안은 서버로 전송되지 않습니다.':'과정을 선택하세요　·　기본 분량 '+modes[db.m]}
 if(page===1){tag=courses[k]+' 문답';body='<h1>얼마나 진행할까요?</h1><aside>'+modes.map((n,i)=>btn(n+' · '+rows(i).length+'문항','db.m='+i+';save();render()',db.m===i?'selected':'')).join('')+'</aside><p>예상 '+areaTime()+'분 · 마지막 공동 고백 포함</p><small>'+(area===2?'한 분당 질문 하나에 약 2분 · 평가 없이 경청합니다':k===2?'교재의 양육 서약을 바탕으로 만든 부모 문답':'2019년 교회 문답 재구성 '+rows(db.m).filter(r=>r.src&&!r.src.startsWith('생활')).length+'문항 · 추가 문답 '+rows(db.m).filter(r=>!r.src||r.src.startsWith('생활')).length+'문항')+'</small>'+ (rows(db.m).length?btn('문답 시작','begin()','primary'):'관리자에서 문항을 선택하세요');foot=btn('과정 선택','route(area)')}
-if(page===1&&area===2&&k<3)body='<aside class="parable"><b>'+stories[k].map(r=>r.src.replace(' 비유','')).join(' · ')+'</b>'+btn('비유 문답 시작 · 3문항','begin(true)','primary')+'</aside>'+body
+if(area===2&&!page&&!isLeader())foot='인도자 해설은 화면 연결 후 인도자 기기에만 표시됩니다.';if(page===1&&area===2&&k<3)body='<aside class="parable"><b>'+stories[k].map(r=>r.src.replace(' 비유','')).join(' · ')+'</b>'+btn('비유 문답 시작 · 3문항','begin(true)','primary')+'</aside>'+body
 if(page===2){tag=courses[k]+' · '+(story?'비유 문답':modes[db.m])+'　<span id=clock></span>';line='<progress max="'+run.length+'" value="'+Math.min(idx+1,run.length)+'"></progress>'
 if(idx===run.length){let e=closing();body='<small>오늘 기억할 세 단어</small><h1>'+esc(e[0])+'</h1>'+(step?'<output>'+esc(e[1])+'</output><p>함께 기도하며 마칩니다.</p>':'<p>한 단어씩 소리 내어 말해 볼까요?</p>');foot=btn('이전','back()')+btn(step?'마치기':'함께 고백하기','forward()','primary')}
 else if(area===2){let r=run[idx];body='<small>'+courses[k]+'　·　'+(idx+1)+' / '+run.length+'　'+esc(r.src||'나눔')+'</small><h1>'+esc(r.a[0])+'</h1>'+(step?'<output>'+esc(r.a[1])+'</output>':'<p>편안하게 자신의 말로 들려주세요.</p>');foot=btn('이전',idx?'idx--;step=0;render()':'pick(k)')+btn(step?'질문만':'추가 질문 공개','step=1-step;render()')+btn(idx===run.length-1?'마무리':'다음 질문','forward()','primary')}
@@ -105,7 +105,7 @@ stage.innerHTML='<header><span>할렐루야교회</span><span>'+tag+'</span></he
 function show(h){box.innerHTML=h;if(!box.open)box.showModal();box.scrollTop=0}
 function settings(){show('<header>화면 설정'+btn('완료','box.close()')+'</header><aside>'+themes.map((n,i)=>btn(n,'theme('+i+')',db.t===i?'selected':'')).join('')+'</aside><aside>글꼴<select onchange="db.f=+this.value;save();render()">'+opts(fonts,db.f)+'</select> 질문 크기<select onchange="db.z=+this.value;save();render()">'+[48,56,64,72,84].map(z=>'<option '+(db.z===z?'selected':'')+' value="'+z+'">'+z+'px</option>').join('')+'</select></aside><p style="font-size:16px">화면 너비에 맞춰 글씨가 조정됩니다. 진행 중 오른쪽 화살표로 답변과 다음 질문을 열고 H로 추가 내용을 표시하세요.</p>')}
 function theme(i){db.t=i;db.f=[0,2,0,2][i];db.z=[64,56,72,64][i];save();render();settings()}
-function edit(c=k){draft=clone((area===2?db.oral:db.list)[c]);draft.c=c;editor()}
+function edit(c=k){if(area===2&&!isLeader())return;draft=clone((area===2?db.oral:db.list)[c]);draft.c=c;editor()}
 function editor(){
 show('<header><select onchange="edit(+this.value)">'+opts(courses,draft.c)+'</select>'+btn('저장','commit()','primary')+btn('취소','box.close()')+'</header>'+(area===2?'목회자용 대화 질문을 편집합니다.':'2019년 교재를 재구성한 공부 자료입니다. 시험지는 별도로 유지됩니다.')+' 변경은 이 브라우저에만 저장됩니다. 과정 변경 전 저장하세요. 저장하면 분량 선택 화면으로 돌아갑니다.<aside>기본 분량<select id=mode>'+opts(modes,db.m)+'</select>'+btn('절반 자동 선택','half()')+'</aside>전체에는 모든 문항이 포함됩니다. 체크로 분량별 구성을 조정하세요. 절반 자동 선택은 홀수 번호를 고릅니다.<fieldset>마지막 핵심 단어<input type=text id=words value="'+esc(draft.end[0])+'">공동 고백<textarea id=vow>'+esc(draft.end[1])+'</textarea></fieldset><summary id=count></summary><section style="display:block;padding:0;text-align:left" id=items></section>'+btn('문항 추가','addRow()')+btn('기본 문항 복원','resetDraft()'))
 draw()}
@@ -121,7 +121,7 @@ function commit(){if(!draft.rows.length||draft.rows.some(r=>r.a.slice(0,area===2
 async function screenMode(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('이 브라우저에서는 전체 화면을 지원하지 않습니다.')}}document.onfullscreenchange=()=>$('full').textContent=document.fullscreenElement?'화면 복귀':'전체 화면'
 document.onkeydown=e=>{if(box.open||page!==2||e.repeat)return;if(e.key==='ArrowRight')forward();if(e.key==='ArrowLeft')back();if(e.key.toLowerCase()==='h'&&idx<run.length){step=1;render()}}
 const params=new URLSearchParams(location.search),screenOnly=params.has('screen'),token=params.get('remote'),localCast=params.get('local'),short=params.get('code')
-const baseURL=location.origin+location.pathname+'?v=4.2'
+const baseURL=location.origin+location.pathname+'?v=4.3'
 let wire,peer,bus,lastSeen=0,lastPacket,linked=false,paired=false,paused=false,attempt=0,session='',pending=false,allow=false,guest='',loadPromise,seq=0,lastSeq=-1
 const rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),a=>a.toString(16).padStart(2,'0')).join('')
 const identity=rand()
@@ -146,7 +146,7 @@ if(screenOnly){
 if(x.type==='hello'&&!bus&&!allow&&!pending){pending=true;guest=String(x.id);shell('<p>휴대폰의 확인 번호와 같습니까?</p><h1>'+esc(guest)+'</h1><aside>'+btn('거절','approve(false)')+btn('연결 승인','approve(true)','primary')+'</aside>','목회자 연결','');return}
 if(!bus&&!allow)return
 if(x.type==='frame'){lastSeen=Date.now();linked=true;send({type:'ack',n:x.n});if(lastSeq!==x.n){lastSeq=x.n;project(x)}}
-}else if(x.type==='ready'||x.type==='ack'){lastSeen=Date.now();linked=true;badge(paused?'화면 가림':'성도 화면 연결됨');if(x.type==='ready')mirror()}
+}else if(x.type==='ready'||x.type==='ack'){let fresh=!linked;lastSeen=Date.now();linked=true;if(fresh){guideOpen=true;syncLeader()}badge(paused?'화면 가림':'성도 화면 연결됨');if(x.type==='ready')mirror()}
 }
 function project(x){let scale=[48,56,64,72,84].includes(x.z)?x.z:64
 stage.className='abcd'[x.t]||'a';stage.style.setProperty('--font',x.f===0?'"AppleMyungjo","Batang",serif':'system-ui,sans-serif');stage.style.setProperty('--weight',x.f===1?400:700);stage.style.setProperty('--big','min('+scale/12+'vw,'+scale/7.5+'vh)');shell('<small>'+esc(x.label)+'</small><h1>'+esc(x.q)+'</h1>'+(x.sub?'<output>'+esc(x.sub)+'</output>':''),'믿음 문답','');fit()}
@@ -159,14 +159,20 @@ if(active&&!paused){x.label=courses[k]+'　·　'+(cur?(idx+1)+' / '+run.length+
 lastPacket=x;send(x)
 }
 function togglePause(){paused=!paused;controls();mirror()}
-function guideToggle(){guideOpen=!guideOpen;controls()}
+function isLeader(){return !screenOnly&&!!(token||bus)&&linked&&Date.now()-lastSeen<9000}
+function syncLeader(){
+if(screenOnly)return
+if(area===2){$('admin').hidden=!isLeader();if(!isLeader()&&box.open&&$('items'))box.close()}
+controls()
+}
+function guideToggle(){if(!isLeader())return;guideOpen=!guideOpen;controls()}
 function controls(){
 if(screenOnly)return
 $('connect').hidden=!!(token||bus)
-let on=area===2&&page===2,cur=on?run[idx]:null
+let on=isLeader()&&area===2&&page===2,cur=on?run[idx]:null
 $('connection').hidden=!(token||bus)
 $('mask').textContent=paused?'다시 표시':'화면 가리기'
-$('guide').hidden=!on
+$('guide').hidden=!on;if(!on)$('guide').innerHTML=''
 document.body.classList.toggle('leading',on&&guideOpen)
 if(on){$('guide').scrollTop=0;let initial=cur?.original?'<h3>인도자 낭독 원문</h3><p>'+esc(cur.original)+'</p><hr>':'';let detail=cur?'<div class="ref">'+esc(cur.a[3]||'')+'</div><h3>답변 예시</h3><p>'+esc(cur.a[2]||'자신의 말로 이야기하도록 기다려 주세요.')+'</p><h3>인도자 설명</h3><p>'+esc(cur.a[4]||'나눈 내용을 짧게 되짚어 주고 이어지는 질문을 건네세요.')+'</p><hr><h3>이어 묻기</h3><p>'+esc(cur.a[1])+'</p><h3>다음 질문</h3><p>'+esc(run[idx+1]?.a[0]||'공동 고백')+'</p>':'<p>고백을 함께 읽은 후 나눈 기도제목으로 짧게 축복해 주세요.</p>'
 $('guide').innerHTML=btn(guideOpen?'인도자 해설 접기':cur?.original?'원문과 답변 예시·설명 보기':'답변 예시와 인도자 설명 보기','guideToggle()')+(guideOpen?initial+detail:'')}
@@ -177,7 +183,7 @@ if(screenOnly){session=String(10000000+crypto.getRandomValues(new Uint32Array(1)
 try{await loadPeer();if(a!==attempt)return
 const p=peer=new Peer(screenOnly?'faith-qa4-'+session:'faith-phone-'+identity,{debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}})
 function bind(w){wire=w;w.on('data',d=>{if(wire===w)receive(d)});w.on('open',()=>{if(!screenOnly){let pin=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000);badge('확인 번호 '+pin+' · 대형 화면에서 승인');send({type:'hello',id:pin})}})
-function lost(){if(wire!==w)return;wire=null;allow=pending=linked=false;lastSeq=-1;if(screenOnly)invite('연결이 종료되었습니다. 다시 스캔해 주세요.');else badge('연결 종료 · 재연결을 누르세요')}
+function lost(){if(wire!==w)return;wire=null;allow=pending=linked=false;lastSeq=-1;syncLeader();if(screenOnly)invite('연결이 종료되었습니다. 다시 스캔해 주세요.');else badge('연결 종료 · 재연결을 누르세요')}
 w.on('close',lost);w.on('error',lost)}
 p.on('open',()=>{if(screenOnly)invite();else bind(p.connect('faith-qa4-'+token,{reliable:true,serialization:'json'}))})
 p.on('connection',w=>{if(!screenOnly||wire){w.on('open',()=>w.close());return}bind(w)})
@@ -186,14 +192,14 @@ p.on('disconnected',()=>{if(!p.destroyed)p.reconnect()})
 setTimeout(()=>{if(!linked&&!pending&&!screenOnly&&!wire?.open)badge('연결 지연 · 같은 Wi-Fi에서 재연결하세요')},16000)
 }catch{if(screenOnly)lobby('연결 모듈을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');else badge('연결 모듈 오류 · 재연결 필요')}}
 function boot(){
-if(screenOnly){document.body.classList.add('project');document.onkeydown=null;window.onhashchange=null;window.addEventListener('resize',fit);if(localCast){lobby('인도자 창과 연결 중입니다.');channel(localCast)}else connect()}
+if(screenOnly){$('guide').remove();$('admin').remove();document.body.classList.add('project');document.onkeydown=null;window.onhashchange=null;window.addEventListener('resize',fit);if(localCast){lobby('인도자 창과 연결 중입니다.');channel(localCast)}else connect()}
 else{if(token){area=2;connect()}render()}
 setInterval(()=>{if(!token&&!screenOnly&&!bus)return
-if(!screenOnly&&lastPacket&&(bus||linked))send(lastPacket)
-if(linked&&Date.now()-lastSeen>9000){linked=false;if(screenOnly){lastSeq=-1;lobby('인도자 연결을 기다립니다.')}else badge('응답 없음 · 재연결 필요')}
+if(!screenOnly&&lastPacket&&(bus||linked||wire?.open))send(lastPacket)
+if(linked&&Date.now()-lastSeen>9000){linked=false;syncLeader();if(screenOnly){lastSeq=-1;lobby('인도자 연결을 기다립니다.')}else badge('응답 없음 · 재연결 필요')}
 if(screenOnly&&bus&&!linked)send({type:'ready'})
 if(screenOnly&&allow&&!linked)send({type:'ready'})
 },2000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(screenOnly&&(bus||allow))send({type:'ready'});else mirror()}})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!screenOnly&&!isLeader()){linked=false;syncLeader()}if(screenOnly&&(bus||allow))send({type:'ready'});else mirror()}})}
 boot()
 </script></html>
