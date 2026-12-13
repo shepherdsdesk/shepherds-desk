@@ -55,23 +55,29 @@ const grp = p => p.group ? ` · ${p.group}` : '';
 
 // 앱의 '오늘 확인할 일'과 같은 세 칸
 const open = b.items.filter(i => !i.done && i.dday <= 0);
-const birth = open.filter(i => i.type === '생일').map(i => ({ who: nm(i.p) + grp(i.p), why: i.dday === 0 ? `오늘 생일${i.milestone ? ' · ' + i.milestone : ''}` : `${-i.dday}일 지난 생일` }));
+const birth = open.filter(i => i.type === '생일').map(i => ({ p: i.p, who: nm(i.p) + grp(i.p), why: i.dday === 0 ? `오늘 생일${i.milestone ? ' · ' + i.milestone : ''}` : `${-i.dday}일 지난 생일` }));
 const soonBirth = b.items.filter(i => !i.done && i.type === '생일' && i.dday > 0 && i.dday <= 7).map(i => ({ who: nm(i.p) + grp(i.p), why: `${i.dday}일 뒤 생일` }));
 const nc = b.newcomers.filter(r => r.status === '진행' && r.next && r.next.state !== 'locked' && r.next.due && r.next.due <= today)
-  .map(r => ({ who: nm(r.p) + grp(r.p), why: `${r.next.name}${r.next.due < today ? ' · 기한 지남' : ''}` }));
-const care = open.filter(i => i.type !== '생일').map(i => ({ who: nm(i.p) + grp(i.p), why: i.dday === 0 ? `오늘 ${i.type}` : `${-i.dday}일 지난 ${i.type}` }));
+  .map(r => ({ p: r.p, who: nm(r.p) + grp(r.p), why: `${r.next.name}${r.next.due < today ? ' · 기한 지남' : ''}` }));
+const care = open.filter(i => i.type !== '생일').map(i => ({ p: i.p, who: nm(i.p) + grp(i.p), why: i.dday === 0 ? `오늘 ${i.type}` : `${-i.dday}일 지난 ${i.type}` }));
 const sum = Core.todaySummary(S, now);
 const events = sum.events.map(o => ({ who: o.title || '일정', why: o.start ? String(o.start).slice(11, 16) : '' }));
 const todos = sum.today.concat(sum.overdue).map(t => ({ who: t.text, why: t.due < today ? '기한 지남' : '오늘' }));
 
 const church = [cs.church, cs.dept].filter(Boolean).join(' ');
 // 한 분에게 이유가 여럿이면 한 줄로 합침 (앱 화면과 같게)
-const merge = list => { const m = new Map(); for (const x of list) { if (!m.has(x.who)) m.set(x.who, { who: x.who, why: [] }); m.get(x.who).why.push(x.why); } return [...m.values()].map(x => ({ who: x.who, why: x.why.join(' · ') })); };
+// 4.1.12: 메모와 진행 중인 기도제목도 함께 (사람마다 짧게)
+const cut = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+const extra = p => { if (!p) return []; const out = [];
+  const memo = [p.memo, p.nc && p.nc.memo].filter(Boolean).map(x => cut(x, 80)).join(' / '); if (memo) out.push('메모: ' + memo);
+  const pr = (Array.isArray(p.pastoralPrayers) ? p.pastoralPrayers : []).filter(x => x && x.status === 'open' && x.text).slice(0, 2).map(x => cut(x.text, 60));
+  if (!pr.length && p.prayer) pr.push(cut(p.prayer, 60)); if (pr.length) out.push('기도: ' + pr.join(' / ')); return out; };
+const merge = list => { const m = new Map(); for (const x of list) { if (!m.has(x.who)) m.set(x.who, { who: x.who, p: x.p, why: [] }); m.get(x.who).why.push(x.why); } return [...m.values()].map(x => ({ who: x.who, why: x.why.join(' · '), more: extra(x.p) })); };
 for (const L of [birth, nc, care]) L.splice(0, L.length, ...merge(L));
 const subject = `[목자의 책상] ${today.slice(5).replace('-', '월 ')}일 · 생일 ${birth.length} · 새가족 ${nc.length} · 돌봄 ${care.length}`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const block = (title, list, empty) => `<tr><td style="padding:18px 0 6px;font-weight:700;font-size:15px;color:#3e5c46">${title} <span style="color:#9a958a;font-weight:400">${list.length}</span></td></tr>` +
-  (list.length ? list.map(x => `<tr><td style="padding:7px 0;border-top:1px solid #ece6da"><b style="color:#2a2925">${esc(x.who)}</b><br><span style="color:#6b675e;font-size:13px">${esc(x.why)}</span></td></tr>`).join('') : `<tr><td style="padding:6px 0;color:#9a958a;font-size:13px">${empty}</td></tr>`);
+  (list.length ? list.map(x => `<tr><td style="padding:7px 0;border-top:1px solid #ece6da"><b style="color:#2a2925">${esc(x.who)}</b><br><span style="color:#6b675e;font-size:13px">${esc(x.why)}</span>${(x.more || []).map(m => `<br><span style="color:#8a7a52;font-size:12.5px">${esc(m)}</span>`).join('')}</td></tr>`).join('') : `<tr><td style="padding:6px 0;color:#9a958a;font-size:13px">${empty}</td></tr>`);
 const html = `<div style="background:#f7f4ee;padding:24px 12px;font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif">
 <table role="presentation" style="max-width:560px;margin:auto;background:#fff;border-radius:14px;padding:22px 24px;border:1px solid #e6e0d4;width:100%">
 <tr><td style="font-size:20px;font-weight:700;color:#2a2925">${esc(Core.DAY_NAMES ? `${+today.slice(5, 7)}월 ${+today.slice(8)}일 ${Core.DAY_NAMES[now.getDay()]}요일` : today)}</td></tr>
@@ -84,7 +90,7 @@ ${todos.length ? block('할 일', todos, '') : ''}
 ${soonBirth.length ? block('다가오는 생일 (7일 안)', soonBirth, '') : ''}
 <tr><td style="padding-top:22px;color:#9a958a;font-size:12px">${esc([church, "Shepherd's Desk 아침 요약"].filter(Boolean).join(' · '))} · 이 메일은 매일 자동으로 옵니다</td></tr>
 </table></div>`;
-const text = [subject, '', '[생일]', ...birth.map(x => `- ${x.who}: ${x.why}`), '', '[새가족]', ...nc.map(x => `- ${x.who}: ${x.why}`), '', '[돌봄]', ...care.map(x => `- ${x.who}: ${x.why}`)].join('\n');
+const text = [subject, '', '[생일]', ...birth.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`), '', '[새가족]', ...nc.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`), '', '[돌봄]', ...care.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`)].join('\n');
 
 const alertOn = cs.alertOn !== false;
 fs.writeFileSync(path.join(here, 'mail.json'), JSON.stringify({ skip: !alertOn, subject, html, text }));

@@ -3829,7 +3829,7 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   function organizeSettings(draft){
     const sections=$$('.set-sec',view),host=document.createElement('div');host.className='settings-workspace';
     // 4.0: 왼쪽 분류 8개 · 오른쪽에 고른 분류만
-    const categories=[['appearance','화면·글자'],['calendar','일정·달력'],['notifications','출퇴근·알림'],['care','돌봄 기준'],['newcomer','새가족 단계'],['message','문자·서명'],['sync','연결·백업'],['about','앱 정보']];
+    const categories=[['appearance','화면·글자'],['calendar','일정·달력'],['notifications','출퇴근·알림'],['care','돌봄 기준'],['newcomer','새가족 단계'],['message','문자·서명'],['sync','연결·백업'],['security','잠금·보안'],['about','앱 정보']];
     const shell=document.createElement('div');shell.className='settings-shell';
     const tabs=document.createElement('nav');tabs.className='settings-nav';tabs.setAttribute('role','tablist');tabs.innerHTML=categories.map(([key,label])=>`<button data-settings-tab="${key}" role="tab">${label}</button>`).join('');
     host.className='settings-workspace';shell.appendChild(tabs);shell.appendChild(host);
@@ -3865,6 +3865,7 @@ window.__sdParts = (window.__sdParts || []).concat('App');
     $('#sdUpCheck').onclick=async()=>{const b=$('#sdUpCheck');b.disabled=true;b.textContent='확인 중…';await (window.sdCheckUpdate?window.sdCheckUpdate():0);setTimeout(()=>{b.disabled=false;b.textContent='업데이트 확인';if(!document.getElementById('sdUpdate'))toast('지금이 최신 버전입니다');},800);};
     panels.care.insertAdjacentHTML('beforeend',`<section class="card set-sec"><h2>오래된 연락 기록 기준</h2><label>마지막 등록 기록으로부터 <input type="number" id="pastContactDays" min="1" max="3650" value="${Number(S.settings.pastoralContactDays)||60}"> 일</label>${hint('연락 기록이 없는 분은 별도 목록으로 표시하며 오늘 대상에 자동 포함하지 않습니다.')}</section>`);
     $('#pastContactDays').onchange=async e=>{const days=Number(e.target.value);if(!Number.isInteger(days)||days<1||days>3650)return toast('1~3650일로 입력해 주세요');draft.pastoralContactDays=days;await act('settings.set',{settings:{pastoralContactDays:days}});toast('연락 기록 기준을 저장했습니다');};
+    if(window.sdLock){panels.security.insertAdjacentHTML('beforeend',sdLock.html());sdLock.bind(panels.security);}
     $$('[data-settings-tab]').forEach(b=>b.onclick=()=>changeSettings(b.dataset.settingsTab));changeSettings(ui.settings);bindSync();
     const backup=$('#bExp');if(backup)backup.onclick=async()=>{const result=await sd.exportBackup();if(result!==false){try{localStorage.setItem('sd390.lastBackup',new Date().toISOString());}catch(_){}toast('백업 파일 내보내기를 요청했습니다');refreshSync();}};
   }
@@ -3890,4 +3891,91 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   window.PastoralUI={openSettings,todayCard,bindToday,renderCarePage,prayerHtml,bindPerson,personTab,contactMenu,organizeSettings,afterRender,savePersonField,flushPersonFields};
   if(sd.on)sd.on('sync',refreshSync);
   if(S)render(true);
+})();
+
+// ── 4.1.12: 자동 잠금 — 기기마다 PIN · 쓰지 않으면 잠금 · 앱을 열 때 잠금 · ⌘L ──
+(() => {
+  const K = 'sd41.lock', MINS = [[5, '5분'], [10, '10분'], [30, '30분'], [60, '1시간'], [0, '안 함']];
+  const get = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch (_) { return {}; } };
+  const set = v => { try { localStorage.setItem(K, JSON.stringify(v)); } catch (_) {} };
+  const hash = async (pin, salt) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
+  const cloud = () => { try { return localStorage.getItem('sd40.mode') === 'cloud'; } catch (_) { return false; } };
+  let locked = false, last = Date.now(), hiddenAt = 0, fails = 0, typed = '';
+  function show() {
+    const c = get(); if (!c.hash || locked) return;
+    locked = true; typed = ''; fails = 0;
+    const el = document.createElement('div'); el.id = 'sdLock';
+    el.innerHTML = `<div class="lk-box"><div class="lk-logo">${typeof ico === 'function' ? '' : ''}Shepherd's Desk</div><h2>잠겨 있습니다</h2><p class="lk-sub">PIN ${c.len}자리를 눌러 주세요</p>
+      <div class="lk-dots">${Array.from({ length: c.len }, () => '<i></i>').join('')}</div><p class="lk-err" aria-live="polite"></p>
+      <div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}">${k}</button>`).join('')}</div>
+      <button class="lk-forgot" id="lkForgot">PIN을 잊으셨나요?</button></div>`;
+    document.body.appendChild(el); document.body.classList.add('sd-locked');
+    const dots = () => el.querySelectorAll('.lk-dots i').forEach((d, i) => d.classList.toggle('on', i < typed.length));
+    const press = async k => {
+      if (k === '⌫') typed = typed.slice(0, -1); else if (typed.length < c.len) typed += k;
+      dots(); if (typed.length < c.len) return;
+      const ok = (await hash(typed, c.salt)) === c.hash; typed = '';
+      if (ok) { unlock(); return; }
+      fails++; dots(); const box = el.querySelector('.lk-box'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+      el.querySelector('.lk-err').textContent = fails >= 5 ? '5번 틀렸습니다. PIN을 잊으셨다면 아래를 눌러 주세요.' : `PIN이 맞지 않습니다 (${fails}/5)`;
+    };
+    el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => press(b.dataset.k));
+    el._key = e => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener('keydown', el._key, true);
+    el.querySelector('#lkForgot').onclick = () => forgot(el);
+  }
+  function unlock() { const el = document.getElementById('sdLock'); if (el) { document.removeEventListener('keydown', el._key, true); el.remove(); } document.body.classList.remove('sd-locked'); locked = false; last = Date.now(); }
+  function forgot(el) {
+    const box = el.querySelector('.lk-box');
+    if (cloud()) {
+      box.innerHTML = `<h2>PIN을 잊으셨나요?</h2><p class="lk-sub">이 기기에서 로그아웃합니다. 자료는 서버에 그대로 있고, 비밀번호로 다시 로그인한 뒤 새 PIN을 정하시면 됩니다.</p><div class="lk-btns"><button id="lkBack">돌아가기</button><button class="primary" id="lkOut">로그아웃하고 다시 로그인</button></div>`;
+      box.querySelector('#lkOut').onclick = () => { try { ['sd40.session', 'sd.web.cache.v1', K].forEach(k => localStorage.removeItem(k)); } catch (_) {} location.reload(); };
+    } else {
+      box.innerHTML = `<h2>PIN을 잊으셨나요?</h2><p class="lk-sub">이 맥에만 저장하는 방식이라 서버 확인이 없습니다. 30초를 기다리면 이 맥의 PIN을 지우고 엽니다. (맥 로그인 암호로 지켜지는 기기에서만 쓰세요)</p><div class="lk-btns"><button id="lkBack">돌아가기</button><button class="primary" id="lkWait">30초 뒤 PIN 지우기</button></div>`;
+      box.querySelector('#lkWait').onclick = e => { let n = 30; const b = e.target; b.disabled = true; const t = setInterval(() => { n--; b.textContent = `${n}초…`; if (n <= 0) { clearInterval(t); const c = get(); delete c.hash; set(c); unlock(); } }, 1000); };
+    }
+    box.querySelector('#lkBack').onclick = () => { unlock(); show(); };
+  }
+  // 쓰지 않으면 잠금 · 다른 앱에 갔다 오래 있다 돌아와도 잠금
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (!locked) last = Date.now(); }, { passive: true, capture: true }));
+  setInterval(() => { const c = get(); if (c.hash && c.mins && !locked && Date.now() - last > c.mins * 60000) show(); }, 15000);
+  document.addEventListener('visibilitychange', () => { const c = get(); if (document.hidden) hiddenAt = Date.now(); else if (c.hash && c.mins && hiddenAt && Date.now() - hiddenAt > c.mins * 60000) show(); });
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'l' || e.key === 'L') && get().hash) { e.preventDefault(); show(); } });
+  // 설정 → 잠금·보안
+  function html() {
+    const c = get(), on = !!c.hash, m = c.mins == null ? 10 : c.mins;
+    return `<section class="card set-sec"><h2>자동 잠금</h2><p class="past-hint">PIN은 <b>이 기기에만</b> 저장됩니다. 맥·휴대폰·사무실 컴퓨터마다 따로 정하세요.</p>
+      <div class="form"><label>PIN</label><div class="row" style="gap:6px;flex-wrap:wrap"><span class="${on ? '' : 'faint'}">${on ? `${c.len}자리 PIN 사용 중` : '아직 없음'}</span><span class="grow"></span><button class="small" id="lkSet">${on ? 'PIN 바꾸기' : 'PIN 정하기'}</button>${on ? '<button class="small ghost" id="lkOff">PIN 끄기</button>' : ''}</div>
+      <label>쓰지 않으면</label><div class="seg" id="lkMins">${MINS.map(([v, l]) => `<button data-m="${v}" class="${m === v ? 'on' : ''}" ${on ? '' : 'disabled'}>${l}</button>`).join('')}</div>
+      <label>앱을 열 때</label><label class="cap-opt"><input type="checkbox" id="lkStart" ${c.start !== false ? 'checked' : ''} ${on ? '' : 'disabled'}> 항상 잠긴 채로 열기</label>
+      <label>바로 잠그기</label><div class="row"><button class="small" id="lkNow" ${on ? '' : 'disabled'}>지금 잠그기</button><span class="faint" style="font-size:12.5px">⌘L (윈도우는 Ctrl+L)</span></div></div></section>`;
+  }
+  function pinModal(done) {
+    modal(`<h3>PIN 정하기</h3><p class="muted">숫자 4~6자리. 잊으면 ${cloud() ? '비밀번호로 다시 로그인해서' : '30초를 기다려서'} 새로 정할 수 있습니다.</p>
+      <div class="form"><label>새 PIN</label><input type="password" id="lkP1" inputmode="numeric" maxlength="6" autocomplete="new-password"><label>한 번 더</label><input type="password" id="lkP2" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+      <p class="warn" id="lkErr"></p><div class="btns"><button id="lkCancel">취소</button><button class="primary" id="lkOk">정하기</button></div>`);
+    $('#lkCancel').onclick = closeModal; setTimeout(() => $('#lkP1').focus(), 50);
+    $('#lkOk').onclick = async () => {
+      const a = $('#lkP1').value.trim(), b = $('#lkP2').value.trim();
+      if (!/^\d{4,6}$/.test(a)) return $('#lkErr').textContent = '숫자 4~6자리로 정해 주세요';
+      if (a !== b) return $('#lkErr').textContent = '두 번 적은 PIN이 다릅니다';
+      if (/^(\d)\1+$/.test(a) || '0123456789'.includes(a) || '9876543210'.includes(a)) return $('#lkErr').textContent = '1111·1234처럼 쉬운 번호는 피해 주세요';
+      const c = get(), salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      set(Object.assign(c, { salt, hash: await hash(a, salt), len: a.length, mins: c.mins == null ? 10 : c.mins, start: c.start !== false }));
+      closeModal(); toast('PIN을 정했습니다'); done && done();
+    };
+  }
+  function bind(root) {
+    const re = () => { const box = root.querySelector('#lkSet')?.closest('section'); if (box) { box.outerHTML = html(); bind(root); } };
+    const ask = (title, ok) => { modal(`<h3>${title}</h3><div class="form"><label>지금 PIN</label><input type="password" id="lkCur" inputmode="numeric" maxlength="6"></div><p class="warn" id="lkErr"></p><div class="btns"><button id="lkCancel">취소</button><button class="primary" id="lkOk">확인</button></div>`);
+      $('#lkCancel').onclick = closeModal; setTimeout(() => $('#lkCur').focus(), 50);
+      $('#lkOk').onclick = async () => { const c = get(); if ((await hash($('#lkCur').value.trim(), c.salt)) !== c.hash) return $('#lkErr').textContent = 'PIN이 맞지 않습니다'; closeModal(); ok(); }; };
+    const s = root.querySelector('#lkSet'); if (s) s.onclick = () => get().hash ? ask('PIN 바꾸기', () => pinModal(re)) : pinModal(re);
+    const off = root.querySelector('#lkOff'); if (off) off.onclick = () => ask('PIN 끄기', () => { const c = get(); delete c.hash; set(c); toast('자동 잠금을 껐습니다'); re(); });
+    root.querySelectorAll('#lkMins [data-m]').forEach(b => b.onclick = () => { const c = get(); c.mins = +b.dataset.m; set(c); root.querySelectorAll('#lkMins [data-m]').forEach(x => x.classList.toggle('on', x === b)); });
+    const st = root.querySelector('#lkStart'); if (st) st.onchange = () => { const c = get(); c.start = st.checked; set(c); };
+    const now = root.querySelector('#lkNow'); if (now) now.onclick = show;
+  }
+  window.sdLock = { html, bind, show };
+  const c0 = get(); if (c0.hash && c0.start !== false) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show(); }
 })();
