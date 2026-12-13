@@ -25,7 +25,8 @@
 #shapeChecks label{display:flex;align-items:center;gap:7px;padding:9px 10px;border:1px solid #d9dfd4;border-radius:10px;background:#f9faf6}
 </style><style>#tv[data-theme=easter]:after,#tv[data-theme=spring]:after{background:linear-gradient(180deg,rgba(35,45,35,.28),transparent 28%,transparent 68%,rgba(35,38,30,.35)),radial-gradient(ellipse at center,transparent 48%,#2b33252b)}#tv[data-theme=easter] #tvtitle,#tv[data-theme=spring] #tvtitle{color:#fff;text-shadow:0 2px 18px #31402d}</style><body><div id="app"></div><script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script type="module">
 import "./cloud.js";
-import {christmasBackground} from "./christmas-bg.js";\nimport {themeBackgrounds} from "./theme-backgrounds.js";
+import {christmasBackground} from "./christmas-bg.js";
+import {themeBackgrounds} from "./theme-backgrounds.js";
 const $=s=>document.querySelector(s), app=$('#app'),path='/'+(new URLSearchParams(location.search).get('mode')||'write'),tok=()=>sessionStorage.getItem('gardenToken')||'',api=(p,d)=>window.gardenApi(p,d),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),icons={note:'📝',gift:'🎁',star:'⭐',leaf:'🍁',flower:'🌸',snow:'❄️',heart:'♡',fruit:'🍎',scroll:'📜',tree:'🎄'},names={note:'포스트잇',gift:'선물',star:'별',leaf:'나뭇잎',flower:'꽃잎',snow:'눈꽃',heart:'하트',fruit:'열매',scroll:'두루마리',tree:'트리'},nav='<nav><strong>기도의 정원</strong><a href="?mode=write">기도 작성</a><a href="?mode=tv">TV 화면</a><a href="?mode=admin">관리자</a></nav>',options=(o)=>Object.entries(o).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
 let state,s,shape='note',dirty=false;
 function write(){
