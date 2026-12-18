@@ -1,7 +1,18 @@
 {
-  "version": "2.2",
+  "version": "2.3",
   "date": "2026-12-18",
   "history": [
+    {
+      "version": "2.3",
+      "date": "2026-12-18",
+      "title": "ATEM·Keynote 통합 제어 및 페이드 조작 개선",
+      "changes": [
+        "선택형 ATEM Mini 및 Keynote 통합 제어 패널, Companion 로컬 브리지 연동",
+        "행사 버튼별 HDMI CUT/AUTO, Keynote 이전/다음, 음원 재생 대기 설정 및 영상 전용 큐",
+        "전체 페이드 아웃과 정지를 항상 보이는 상단 조작부에 배치, 채널별 페이드 강조",
+        "기존 행사·음원·테마·백업 유지, 연결 코드는 백업 제외"
+      ]
+    },
     {
       "version": "2.2",
       "date": "2026-12-18",
