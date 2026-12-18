@@ -1,0 +1,72 @@
+<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sound Cue 장비 연결 안내</title><style>body{margin:auto;max-width:860px;padding:24px;font:16px/1.7 system-ui,sans-serif;color:#1d2937;background:#f7f9fb}h1{line-height:1.25;font-size:30px}h2{margin-top:34px;border-bottom:1px solid #ccd7df;padding-bottom:6px}a{color:#1663ad}pre{padding:14px;background:#202a36;color:#e9f2f8;overflow:auto;border-radius:8px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccd7df;padding:9px;text-align:left;overflow-wrap:anywhere}th{background:#e5edf3}li{margin:5px 0}code{font-size:14px}@media(max-width:520px){body{padding:14px}h1{font-size:24px}td,th{padding:5px}}</style><body><nav><a href="./">Sound Cue 돌아가기</a></nav><h1>Sound Cue 2.3 — MacBook 2대 행사 통합 제어</h1>
+<h2>장비 연결</h2>
+<ul>
+<li>MacBook Pro HDMI → ATEM Mini HDMI 1 (Keynote)</li>
+<li>MacBook Air HDMI → ATEM Mini HDMI 2 (Sound Cue 음원)</li>
+<li>ATEM HDMI OUT → 기존 메인 영상 시스템의 HDMI 입력</li>
+<li>ATEM Ethernet 및 두 Mac을 동일한 신뢰할 수 있는 로컬 네트워크에 연결하세요. IP 주소는 ATEM Setup / ATEM Software Control에서 확인합니다.</li>
+<li>MacBook Air의 macOS 사운드 출력이 HDMI인지 확인하세요. ATEM Software Control의 Audio에서 HDMI 2의 오디오를 ON, AFV는 OFF로 두면 화면을 전환하지 않고 음원만 송출할 수 있습니다. HDMI로 행사장 음향이 전달되는 구성인지 반드시 먼저 확인하세요. 필요시 MacBook Air 오디오를 음향 믹서에 직접 연결하고 HDMI 2 오디오는 OFF로 두어 중복 출력이 없게 합니다.</li>
+<li>MacBook Air의 알림음·시스템 음향을 사전에 줄이고 화면 미러링 대신 확장 디스플레이를 사용해 조작 화면이 행사장에 노출되지 않도록 하세요.</li>
+</ul>
+<h2>1. MacBook Air에서 Companion 설정</h2>
+<p><a href="https://bitfocus.io/companion">Bitfocus Companion</a> 설치 및 실행. 웹 관리 화면 기본 포트 8000을 사용합니다. 제어 프로그램은 ATEM을 네트워크로 연결합니다.</p>
+<p>Connections에서 Blackmagic Design ATEM을 추가하고 ATEM IP를 입력한 후 실제 Connected 상태를 확인합니다.</p>
+<p>Buttons의 페이지 1을 다음처럼 직접 설정합니다. 행/열은 0부터 시작합니다. 사용하지 않는 입력은 비워두고 Sound Cue에서 해당 주소를 지우세요.</p>
+<table>
+<thead>
+<tr>
+<th>페이지/행/열</th>
+<th>기능</th>
+<th>Companion 버튼 액션</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1/0/0 ~ 1/0/3</td>
+<td>HDMI 1~4 CUT</td>
+<td>Set input on Program, 해당 입력 선택</td>
+</tr>
+<tr>
+<td>1/1/0 ~ 1/1/3</td>
+<td>HDMI 1~4 AUTO</td>
+<td>Set input on Preview, 해당 입력 선택 → AUTO transition operation (같은 버튼에 순서대로)</td>
+</tr>
+<tr>
+<td>1/2/0</td>
+<td>Keynote 이전</td>
+<td>Listener: 이전 슬라이드 키</td>
+</tr>
+<tr>
+<td>1/2/1</td>
+<td>Keynote 다음</td>
+<td>Listener: 다음 슬라이드 키</td>
+</tr>
+</tbody></table>
+<p>AUTO는 ATEM에서 설정된 전환 종류와 시간에 따릅니다. 디졸브가 필요하면 ATEM 전환을 MIX로 설정하세요. 키/배경 전환 선택도 현장에서 점검하세요. Companion의 각 버튼을 실제로 눌러 해당 장비가 동작하는지 먼저 확인하세요.</p>
+<h2>2. MacBook Pro에서 Keynote 원격 제어 (선택)</h2>
+<p><a href="https://bitfocus.io/connections/bitfocusas-listener">Bitfocus Listener</a>를 설치하고 실행하세요. macOS가 요청하는 손쉬운 사용 권한은 해당 앱에만 부여합니다. Air의 Companion에서 Bitfocus Listener 연결을 추가하고 Pro IP와 Listener 설정의 주소/포트/인증 정보를 사용합니다. Keynote 슬라이드쇼가 시작된 상태에서 이전/다음 키(왼쪽/오른쪽 화살표)를 전송하도록 위 버튼 두 개를 구성합니다. 키보드 대상이 Keynote인지 반드시 확인하세요. Presenter View 및 전체화면 상태에 따라 기존 키 입력 동작을 먼저 시험하세요. Listener를 사용하지 않는 경우 두 주소를 비워두면 됩니다.</p>
+<h2>3. MacBook Air에서 Sound Cue Bridge 실행</h2>
+<p><a href="bridge.py" download="soundcue-bridge.py">브리지 파일 다운로드</a> 후 <code>soundcue-bridge.py</code>로 저장합니다. Python 3가 필요합니다. 설치되지 않았다면 <a href="https://www.python.org/downloads/macos/">Python 공식 사이트</a>에서 설치하세요.</p>
+<p>터미널에서 다운로드 폴더로 이동하여 실행합니다.</p>
+<pre><code class="language-sh">cd ~/Downloads
+python3 soundcue-bridge.py
+</code></pre>
+<p>Companion이 다른 포트라면 <code>python3 soundcue-bridge.py --companion-port 8001</code>처럼 맞춥니다. 터미널에 표시된 연결 코드를 복사하세요. 이 코드와 브리지는 MacBook Air 로컬 기기에서만 사용하며 연결 코드는 백업에 포함되지 않습니다. 브리지는 외부 네트워크에 공개하지 않습니다. 토큰은 홈 폴더의 비공개 파일에 보관됩니다. 행사 중 브리지 터미널과 Companion은 계속 실행해 주세요.</p>
+<h2>4. Sound Cue 설정</h2>
+<ol>
+<li><a href="https://shepherdsdesk.github.io/shepherds-desk/sound-cue/?v=2.3">Sound Cue</a>를 MacBook Air의 Chrome에서 엽니다. 기존 앱 주소를 그대로 사용해야 음원과 행사가 유지됩니다.</li>
+<li>관리자 설정 → 행사 통합 제어 → 통합 제어 사용을 체크하고 연결 코드를 붙여 넣습니다.</li>
+<li>HDMI 이름과 버튼 주소를 실제 Companion 설정에 맞게 저장합니다. 연결 확인을 누릅니다. 브라우저가 로컬 네트워크 접근 권한을 요청하면 이 앱의 로컬 연결을 허용합니다.</li>
+<li>연결 상태는 브리지와 Companion의 HTTP 응답만 확인합니다. ATEM/Keynote의 실제 송출 상태를 읽어오는 기능은 아직 없습니다. 각 CUT/AUTO 및 이전/다음 버튼을 실제 장비로 점검하세요.</li>
+<li>음향 콘솔 또는 행사·큐시트에서 버튼 편집 → 영상·Keynote 연동에서 HDMI, 전환 방식, 슬라이드 동작, 음원 시작 대기 시간을 설정합니다. 영상만 제어할 경우 음원을 선택하지 않아도 됩니다. 음원 대기 시간은 명령 요청 시작 기준이며 영상 전환 완료 신호에 종속되지 않습니다.</li>
+<li>전체 페이드/정지는 음향만 제어하며 ATEM 영상 출력은 유지합니다. 페이드 시간은 기존 관리자 음향 설정에서 조절합니다.</li>
+</ol>
+<h2>행사 직전 확인</h2>
+<ul>
+<li>ATEM과 Companion, Listener, 브리지 연결 확인. 실제 각 소스 영상 확인.</li>
+<li>Keynote 화면이 송출된 상태로 음악을 재생하여 HDMI 2 ON 설정 확인.</li>
+<li>영상 전환과 음악 재생, 음원 대기 및 전체 페이드/정지 확인.</li>
+<li>인터넷이 없어도 미리 저장한 음원은 기존 방식으로 재생됩니다. 장비 제어는 동일 로컬망과 브리지가 필요합니다. 브라우저가 로컬 연결을 차단하거나 제어 실패가 발생하면 ATEM 물리 버튼을 사용하고 Sound Cue에서 음악을 재생하세요. 영상/Keynote 제어 실패 시 음향은 계속 독립적으로 작동합니다.</li>
+<li>실제 장비와 macOS 권한 설정은 사용자 현장에서 진행해야 합니다. 현재 버전은 Companion HTTP 4.x의 버튼 호출 방식으로 개발되었으며 테스트용 서버로 검증했습니다.</li>
+</ul>
+<p>공식 참고: <a href="https://companion.free/user-guide/v4.2/remote-control/http-remote-control/">Companion HTTP API</a>, <a href="https://github.com/bitfocus/companion-module-bmd-atem/blob/main/companion/HELP.md">ATEM 모듈</a>, <a href="https://www.blackmagicdesign.com/products/atemmini/">ATEM Mini</a>.</p>
+</body></html>
