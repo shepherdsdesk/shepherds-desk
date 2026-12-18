@@ -1,4 +1,4 @@
-const CACHE='sound-cue-shell-v3';
+const CACHE='sound-cue-shell-v4';
 const SHELL=['./','./index.html','./manifest.json','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('sound-cue-shell-')&&name!==CACHE)await caches.delete(name);await self.clients.claim()})()));
