@@ -1,7 +1,18 @@
 {
-  "version": "2.0",
+  "version": "2.1",
   "date": "2026-12-18",
   "history": [
+    {
+      "version": "2.1",
+      "date": "2026-12-18",
+      "title": "볼륨 수치 표시 및 Mixer Studio 테마",
+      "changes": [
+        "모든 테마의 BGM·SFX 채널 볼륨 퍼센트 표시 및 실시간 갱신",
+        "일곱 번째 테마 Mixer Studio: BGM·SFX·MASTER 세로 페이더와 실제 앱 출력 레벨 미터",
+        "실시간 피크 dBFS 측정, 측정할 수 없는 환경에서는 수치 대신 — 표시",
+        "기존 음원·행사·설정·백업 유지"
+      ]
+    },
     {
       "version": "2.0",
       "date": "2026-12-18",
