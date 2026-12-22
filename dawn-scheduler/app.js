@@ -2,7 +2,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,doc,getDocs,getDoc,setDoc,updateDoc,onSnapshot,writeBatch,runTransaction,FieldPath,deleteDoc,arrayUnion} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {createPastoralCalendar,normalizePastoralCalendars} from './pastoral-calendar.js?v=18';
+import {createPastoralCalendar,normalizePastoralCalendars} from './pastoral-calendar.js?v=19';
 const app=initializeApp({apiKey:"AIzaSyAo3W8dvKih_uZquWpCdak0DWJFEOhBvM0",authDomain:"hcc-dawn-scheduler.firebaseapp.com",projectId:"hcc-dawn-scheduler",storageBucket:"hcc-dawn-scheduler.firebasestorage.app",messagingSenderId:"635185431191",appId:"1:635185431191:web:c59ee087e788735f259fd2"});
 const cloud=getFirestore(app),auth=getAuth(app),$=id=>document.getElementById(id),meta=doc(cloud,'meta','settings');
 let db={people:[],hymns:[],years:{}},yearList=[],y=Math.max(2027,new Date().getFullYear()),isAdmin=false,existing=new Set(),unsub=[],yearUnsub=null,ready=false;
