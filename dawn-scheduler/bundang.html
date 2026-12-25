@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>분당 새벽기도 | 할렐루야교회</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#182f38;font:16px/1.55 system-ui,-apple-system,sans-serif}header{background:#183b43;color:white;padding:26px max(20px,calc((100% - 1140px)/2))}header small{color:#c1d9db;font-size:14px}h1{margin:4px 0 0;font-size:clamp(24px,4vw,32px);letter-spacing:-.04em}main{max-width:1180px;margin:auto;padding:24px 20px 50px}h2,h3,p{margin:0}h2{font-size:22px}button,select,input{font:inherit;color:inherit;border:1px solid #cbd9dc;border-radius:9px;background:white;padding:10px 12px}button{cursor:pointer}button:hover{background:#e5efef}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #70b5a8;outline-offset:2px}.toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding-bottom:18px}.filters{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.filters input{width:95px}.muted{font-size:14px;color:#65777c}.notice{margin:0 0 12px;min-height:22px}.week{background:white;border:1px solid #dce6e7;border-radius:14px;overflow:hidden;margin:0 0 16px;break-inside:avoid}.weekhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:15px 20px;background:#e5f0f2}.weekhead h3{font-size:17px}.preacher{font-size:18px;font-weight:700;color:#1a5a57}.week table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:left}.week th,.week td{padding:12px 16px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap;border-bottom:1px solid #edf1f1}.week th{font-size:13px;color:#627777;background:#f9fbfb}.week th:first-child{width:108px}.week tbody th{font-size:15px;color:#27444b;background:white;white-space:nowrap}.week tr:last-child>*{border-bottom:0}.cell-label{display:none}.empty{color:#87959a}.message{padding:28px;background:white;border-radius:12px;text-align:center;color:#61767a}footer{padding:20px;text-align:center;color:#687b80;font-size:13px}
+@media(max-width:640px){main{padding:18px 12px 30px}header{padding:20px 16px}.toolbar{gap:12px}.filters{width:100%}.filters select{flex:1}.weekhead{padding:13px 15px}.week table,.week tbody{display:block}.week thead{display:none}.week tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:12px 15px;border-bottom:1px solid #e7efef}.week tr:last-child{border:0}.week th,.week td{display:block;border:0;padding:0;min-width:0}.week tbody th{grid-column:1/-1;width:auto!important;font-size:14px;color:#1a5a57}.cell-label{display:block;color:#627777;font-size:12px;margin-bottom:2px;font-weight:600}.week td{font-size:15px}.week td:last-child:nth-child(even){grid-column:1/-1}}
+@media print{body{background:white;font-size:12px}header{background:white;color:#172f38;padding:10px 0}header small{color:#465b60}main{padding:0;max-width:none}.filters,.notice,footer{display:none}.week{margin-bottom:10px}.weekhead{padding:8px 12px}.week th,.week td{padding:6px 8px}}
+</style></head>
+<body><header><small>할렐루야교회</small><h1>분당 새벽기도</h1></header>
+<main><div class="toolbar"><div><h2 id="heading"></h2><p class="muted" id="range"></p></div><div class="filters"><button type="button" id="prev" aria-label="이전 해">이전 해</button><input id="year" type="number" min="1900" max="2200" aria-label="연도"><button type="button" id="next" aria-label="다음 해">다음 해</button><select id="month" aria-label="월 선택"><option value="">전체 기간</option></select><button type="button" id="print">인쇄</button></div></div>
+<p id="notice" class="notice muted" role="status">일정을 불러오는 중입니다.</p><div id="weeks"></div></main><footer>할렐루야교회 · 분당 새벽기도</footer>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {getFirestore,doc,collection,onSnapshot} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+const cloud=getFirestore(initializeApp({apiKey:"AIzaSyAo3W8dvKih_uZquWpCdak0DWJFEOhBvM0",authDomain:"hcc-dawn-scheduler.firebaseapp.com",projectId:"hcc-dawn-scheduler",storageBucket:"hcc-dawn-scheduler.firebasestorage.app",messagingSenderId:"635185431191",appId:"1:635185431191:web:c59ee087e788735f259fd2"}));
+const $=id=>document.getElementById(id),defaults=[{id:0,label:'본문'},{id:1,label:'제목'},{id:3,label:'시리즈'},{id:2,label:'찬송가'}];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date=(y,m,d)=>new Date(Date.UTC(y,m-1,d,12)),add=(d,n)=>new Date(d.getTime()+n*86400000),iso=d=>d.toISOString().slice(0,10),fmt=d=>(d.getUTCMonth()+1)+'/'+d.getUTCDate();
+const today=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Seoul'}).format(new Date()));
+let year=Math.max(2027,today),rows=new Map(),fields=defaults,unsub=null,loaded=false,layoutReady=false,error=false,layoutError=false;
+function weeks(){let d=date(year,1,1);while(d.getUTCDay()!==1)d=add(d,1);const a=[];while(d.getUTCFullYear()===year){a.push(d);d=add(d,7)}return a}
+function layout(raw){const src=raw?.fieldsByCampus?.b??raw?.fields;return defaults.filter(f=>src?.find?.(x=>x?.id===f.id)?.visible!==false).map(f=>({id:f.id,label:String(src?.find?.(x=>x?.id===f.id)?.label||f.label)}))}
+function render(){
+ const dates=weeks(),m=+$('month').value;
+ $('heading').textContent=year+'년 새벽기도 일정';$('year').value=year;$('range').textContent=fmt(dates[0])+' ~ '+fmt(add(dates.at(-1),4))+' · 월–금';
+ $('notice').textContent=error||layoutError?'일정을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.':loaded&&layoutReady?'최근 설교 일정이 실시간으로 반영됩니다.':'일정을 불러오는 중입니다.';
+ if(!loaded||!layoutReady||error||layoutError){$('weeks').innerHTML='';return}
+ $('weeks').innerHTML=dates.map((d,i)=>{
+ if(m&&d.getUTCMonth()+1!==m)return '';
+ const w=rows.get(iso(d));if(!w||(!w.name&&!w.days.some(day=>fields.some(f=>day[f.id]))))return '';
+ return '<article class="week"><div class="weekhead"><h3>'+(i+1)+'주차 · '+fmt(d)+' – '+fmt(add(d,4))+'</h3><span class="preacher">'+(w.name?'설교자 · '+esc(w.name):'설교자 미정')+'</span></div><table><thead><tr><th scope="col">날짜</th>'+fields.map(f=>'<th scope="col">'+esc(f.label)+'</th>').join('')+'</tr></thead><tbody>'+Array.from({length:5},(_,n)=>'<tr><th scope="row">'+fmt(add(d,n))+' '+['월','화','수','목','금'][n]+'</th>'+fields.map(f=>'<td><span class="cell-label">'+esc(f.label)+'</span><span class="'+(w.days[n][f.id]?'':'empty')+'">'+esc(w.days[n][f.id]||'–')+'</span></td>').join('')+'</tr>').join('')+'</tbody></table></article>';
+ }).join('')||'<p class="message">등록된 설교 일정이 없습니다.</p>';
+}
+function listen(){if(unsub)unsub();const active=year;rows=new Map();loaded=false;error=false;render();unsub=onSnapshot(collection(cloud,'years',String(active),'weeks'),snap=>{if(active!==year)return;rows=new Map();snap.forEach(s=>{const w=s.data();rows.set(s.id,{name:String(w.b||''),days:Array.from({length:5},(_,n)=>Object.fromEntries(defaults.map(f=>[f.id,String(w.days?.['b-'+n]?.[f.id]||'')])))});});loaded=true;error=false;render()},()=>{if(active===year){error=true;render()}})}
+function setYear(n){if(Number.isInteger(n)&&n>=1900&&n<=2200&&n!==year){year=n;listen()}else $('year').value=year;}
+for(let n=1;n<=12;n++)$('month').add(new Option(n+'월',n));$('month').onchange=render;$('year').onchange=()=>setYear(+$('year').value);$('prev').onclick=()=>setYear(year-1);$('next').onclick=()=>setYear(year+1);$('print').onclick=()=>window.print();
+onSnapshot(doc(cloud,'meta','settings'),snap=>{fields=layout(snap.data()?.displayLayout);layoutReady=true;layoutError=false;render()},()=>{layoutError=true;render()});
+listen();
+</script></body></html>
