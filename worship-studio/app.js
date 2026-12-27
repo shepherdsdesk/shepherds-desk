@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),uid=()=>crypto.randomUUID(),fmt=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let updateApplying=false,updateWork=0,updateWrites=0;
-let db,titles={},songs={},fonts={},bankCache=new Map(),prefs={speed:100,key:0,repeat:1,master:75,theme:"dark",defaultBank:"builtin",fav:[],queue:[],mix:{},ranges:{}},page="hymn",filter="all",selected="h1",parsed=null,position=0,ctx,master,channelNodes=new Map(),playing=false,session=null,voices=[],mixer={},octave=4,held=new Map(),midiAccess,toastTimer,selectionToken=0,queryTimer;
+let db,titles={},songs={},fonts={},bankCache=new Map(),prefs={speed:100,key:0,repeat:1,master:75,theme:"dark",defaultBank:"builtin",lastSong:"",fav:[],queue:[],mix:{},ranges:{}},page="hymn",filter="all",selected="h1",parsed=null,position=0,ctx,master,channelNodes=new Map(),playing=false,session=null,voices=[],mixer={},octave=4,held=new Map(),midiAccess,toastTimer,selectionToken=0,queryTimer;
 const hymnId=n=>"h"+n;
 const isArchive=id=>/^a\d+$/.test(id),pageFor=id=>isHymn(id)?"hymn":isArchive(id)?"archive":"midi";
 function toast(t){$("toast").textContent=t;$("toast").classList.remove("hide");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.add("hide"),4200)}
@@ -16,7 +16,7 @@ function ids(){return page==="hymn"?Object.keys(titles).map(hymnId):Object.keys(
 function redrawList(){let q=$("search").value.trim().toLowerCase().replace(/\s+/g,""),base=ids(),list=base.filter(id=>(filter!=="ready"||songs[id])&&(filter!=="fav"||prefs.fav.includes(id))&&(!q||title(id).toLowerCase().replace(/\s+/g,"").includes(q)||id.slice(1)===q));$("count").textContent=(base.filter(x=>songs[x]).length)+" / "+base.length;$("songs").innerHTML=list.length?list.map(id=>'<button class="song '+(selected===id?"selected":"")+'" data-id="'+esc(id)+'"><span class="num">'+(isHymn(id)||isArchive(id)?id.slice(1):"♫")+'</span><span class="name">'+esc(isHymn(id)?titles[id.slice(1)].trim():title(id))+'</span>'+(prefs.fav.includes(id)?'<span style="color:var(--gold)">★</span>':"")+(songs[id]?'<span class="dot" title="반주 등록됨"></span>':'<small>미등록</small>')+'</button>').join(""):'<div class="empty">검색 결과가 없습니다.</div>'; }
 function refreshControls(){let d=parsed?.duration||0,r=range();$("songTitle").textContent=title(selected);$("kind").textContent=isHymn(selected)?"새찬송가":isArchive(selected)?"번호별 반주":"MIDI · 악보";$("songSource").textContent=current()?(current().filename+" · "+(parsed?parsed.channels.length+"채널 / "+parsed.bpm+" BPM": "읽는 중")):"반주 파일을 등록해 주세요.";$("favBtn").textContent=prefs.fav.includes(selected)?"★ 즐겨찾기":"☆ 즐겨찾기";$("attachBtn").textContent=current()?"파일 관리":"파일 연결";$("play").disabled=!parsed;$("exportWav").disabled=!parsed;$("seek").max=d||1;$("seek").disabled=!parsed;$("seek").value=position;$("total").textContent=fmt(d);$("elapsed").textContent=fmt(position);$("tempoValue").textContent=prefs.speed+"%";$("keyValue").textContent=(prefs.key>0?"+":"")+prefs.key;$("repeatValue").textContent=prefs.repeat+"회";$("volValue").textContent=prefs.master+"%";$("master").value=prefs.master;$("rangeBtn").disabled=!parsed;$("playStatus").textContent=playing?"● ON AIR":position>r.start+.01?"일시정지":"대기 중";$("playStatus").classList.toggle("onair",playing);$("play").textContent=playing?"Ⅱ 일시정지":"▶ 재생";$("stop").disabled=!playing&&position===r.start;$("fade").disabled=!playing}
 function range(){let d=parsed?.duration||0,r=prefs.ranges[selected]||{};return {start:clamp(Number(r.start)||0,0,Math.max(0,d-.01)),end:clamp(Number(r.end)||d,0,d)}}
-async function choose(id){stop(true);let token=++selectionToken;selected=id;parsed=null;position=0;mixer=prefs.mix[id]||{};redrawList();refreshControls();drawMixer();drawQueue();if(current()){try{let s=current();let data=await s.blob.arrayBuffer();if(token!==selectionToken)return;parsed=s.format==="xml"?xmlParse(new TextDecoder().decode(data)):midiParse(data);if(parsed.warnings?.length)toast(parsed.warnings.join(" "));position=range().start;for(let c of parsed.channels)if(!mixer[c.ch])mixer[c.ch]={volume:100,mute:false,solo:false,bank:defaultBank(),patch:"auto"};prefs.mix[id]=mixer;refreshControls();drawMixer()}catch(e){toast("파일 읽기 실패: "+e.message)}}}
+async function choose(id){stop(true);let token=++selectionToken;selected=id;parsed=null;position=0;if(id!=="none"){prefs.lastSong=id;save()}mixer=prefs.mix[id]||{};redrawList();refreshControls();drawMixer();drawQueue();if(current()){try{let s=current();let data=await s.blob.arrayBuffer();if(token!==selectionToken)return;parsed=s.format==="xml"?xmlParse(new TextDecoder().decode(data)):midiParse(data);if(parsed.warnings?.length)toast(parsed.warnings.join(" "));position=range().start;for(let c of parsed.channels)if(!mixer[c.ch])mixer[c.ch]={volume:100,mute:false,solo:false,bank:defaultBank(),patch:"auto"};prefs.mix[id]=mixer;refreshControls();drawMixer()}catch(e){toast("파일 읽기 실패: "+e.message)}}}
 function go(p){if(p===page)return;page=p;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("library").classList.toggle("hide",!["hymn","archive","midi"].includes(p));$("workspace").classList.toggle("hide",!["hymn","archive","midi"].includes(p));$("studio").classList.toggle("hide",p!=="studio");$("settings").classList.toggle("hide",p!=="settings");if(["hymn","archive","midi"].includes(p)){$("libraryHeading").textContent=p==="hymn"?"새찬송가":p==="archive"?"번호별 반주":"MIDI·악보 라이브러리";$("search").value="";filter="all";document.querySelectorAll("[data-filter]").forEach(b=>b.classList.toggle("active",b.dataset.filter===filter));let candidate=p==="hymn"?(isHymn(selected)?selected:"h1"):(pageFor(selected)===p&&songs[selected]?selected:ids()[0]||"none");choose(candidate)}else if(p==="studio")drawFonts();else updateSpace()}
 function dialog(html){$("dialogBody").innerHTML=html;$("dialog").classList.remove("hide");return new Promise(resolve=>{let node=$("dialogBody");function done(x){$("dialog").classList.add("hide");resolve(x)}node.querySelector("[data-cancel]").onclick=()=>done(null);node.querySelector("[data-ok]").onclick=()=>{let obj={};node.querySelectorAll("[name]").forEach(e=>obj[e.name]=e.value);done(obj)}})}
 async function importSongs(files,forced=null){if(!files.length)return;let success=0,last=null;for(let f of files){try{let xml=/\.(xml|musicxml)$/i.test(f.name),data=await f.arrayBuffer();xml?xmlParse(new TextDecoder().decode(data)):midiParse(data);let id=forced;let match=f.name.match(/^(?:새찬송가\s*)?0*(\d{1,3})(?:장|[\s._-]|$)/);if(!id&&page==="hymn"&&match&&titles[+match[1]])id=hymnId(+match[1]);if(!id&&page==="hymn"&&files.length===1){let v=await dialog('<h2>찬송가 파일 연결</h2><p class="muted">'+esc(f.name)+'</p><label>찬송가 장 번호</label><input name="number" type="number" min="1" max="645" value="'+(isHymn(selected)?selected.slice(1):1)+'"><div class="row"><button data-cancel>취소</button><button class="primary" data-ok>연결</button></div>');if(!v)continue;let n=+v.number;if(!titles[n])throw Error("1~645장 번호를 입력하세요.");id=hymnId(n)}if(!id)id=uid();if(songs[id]){let v=await dialog('<h2>기존 파일 교체</h2><p>'+esc(title(id))+'의 파일을 교체할까요?</p><div class="row"><button data-cancel>취소</button><button data-ok class="primary">교체</button></div>');if(!v)continue}let s={id,name:f.name.replace(/\.[^.]+$/,""),filename:f.name,format:xml?"xml":"midi",blob:f};await put("songs",id,s);songs[id]=s;last=id;success++}catch(e){toast(f.name+": "+e.message)}}if(last){if(page!==pageFor(last))go(pageFor(last));await choose(last)}if(success)toast(success+"개 파일 등록 완료");redrawList();updateSpace()}
@@ -95,12 +95,12 @@ function studioTiles(){
  for(let b of el.querySelectorAll("button"))b.classList.toggle("active",b.dataset.patch===patch);
  $("studioSampleNote").textContent=bank==="builtin"?"간이 합성음입니다. 실제 음색을 원하면 오케스트라 SF2/DAT 또는 ZIP을 등록하세요.":Orchestra.is(fonts[bank])?"오케스트라 실제 샘플 · 건반을 누르거나 음색 테스트를 선택하세요.":"등록된 SoundFont의 실제 샘플을 재생합니다.";
 }
-async function fontInputs(files){
+async function fontInputs(files,prepared=null){
  for(let f of files){
   if(!/\.zip$/i.test(f.name)){await importFonts([f]);continue}
   toast("오케스트라 ZIP 확인 중…");
   if(f.size>256*1024*1024)throw Error("ZIP은 256MB 이하만 등록할 수 있습니다.");
-  let buf=await f.arrayBuffer(),entries=WorshipZip.entries(buf,"fonts");
+  let buf=prepared||await f.arrayBuffer(),entries=WorshipZip.entries(buf,"fonts");
   if(!entries.length)throw Error("ZIP 안에 SF2 또는 DAT 악기 파일이 없습니다.");
   // Prefer the identified orchestral bank; ignore app code and all other asset types.
   let preferred=entries.find(e=>/EM_Orch-V2\.dat$/i.test(e.name)),chosen=preferred?[preferred]:entries.filter(e=>/\.sf2$/i.test(e.name));
@@ -109,37 +109,63 @@ async function fontInputs(files){
   for(let e of chosen){let data=await WorshipZip.read(buf,e,160*1024*1024);let name=e.name.split("/").pop();await importFonts([new File([data],name)]);}
  }
 }
-function renderArchiveProgress(t){$("importProgress").textContent=t}
-async function importZip(file){
+function renderArchiveProgress(t){$("importProgress").textContent=t;$("importResultText").textContent=t;$("importResult").classList.remove("hide")}
+async function importZip(file,prepared=null){
  if(!file)return;
- let buffer=await file.arrayBuffer(),entries=WorshipZip.entries(buffer);
+ let buffer=prepared||await file.arrayBuffer(),entries=WorshipZip.entries(buffer);
  if(!entries.length)throw Error("ZIP에 MIDI 또는 MusicXML 파일이 없습니다.");
  let numbered=WorshipZip.plan(entries,"archive"),old=numbered.length===558&&numbered[0]?.number===1&&numbered.at(-1)?.number===558;
  let message=old?"1~558장 번호 파일을 찾았습니다. 새찬송가 645장과 번호가 다를 수 있으므로 번호별 반주에 등록하는 것을 권장합니다.":"번호가 같아도 찬송가 판본이 다르면 다른 곡일 수 있습니다.";
- let answer=await dialog('<h2>ZIP 파일 일괄 등록</h2><p class="muted">'+esc(file.name)+' · '+entries.length+'개 파일</p><p class="notice">'+message+'</p><label>등록할 위치</label><select name="mode"><option value="archive" '+(numbered.length?'':'disabled')+'>번호별 반주 ('+numbered.length+'곡, 성부 파일 제외)</option><option value="general" '+(!numbered.length?'selected':'')+'>MIDI·악보 (모든 '+entries.length+'개 파일)</option><option value="new">새찬송가 (번호가 정확히 일치할 때만)</option></select><label>기존 파일 처리</label><select name="duplicate"><option value="skip">기존 파일 유지 (권장)</option><option value="replace">같은 번호 또는 ZIP 경로의 파일 교체</option></select><div class="row"><button data-cancel>취소</button><button data-ok class="primary">등록 시작</button></div>');
+ let answer=old?{mode:"archive",duplicate:"skip"}:await dialog('<h2>ZIP 파일 일괄 등록</h2><p class="muted">'+esc(file.name)+' · '+entries.length+'개 파일</p><p class="notice">'+message+'</p><label>등록할 위치</label><select name="mode"><option value="archive" '+(numbered.length?'':'disabled')+'>번호별 반주 ('+numbered.length+'곡, 성부 파일 제외)</option><option value="general" '+(!numbered.length?'selected':'')+'>MIDI·악보 (모든 '+entries.length+'개 파일)</option><option value="new">새찬송가 (번호가 정확히 일치할 때만)</option></select><label>기존 파일 처리</label><select name="duplicate"><option value="skip">기존 파일 유지 (권장)</option><option value="replace">같은 번호 또는 ZIP 경로의 파일 교체</option></select><div class="row"><button data-cancel>취소</button><button data-ok class="primary">등록 시작</button></div>');
  if(!answer)return;
  if(answer.mode==="new"){let confirm=await dialog('<h2>새찬송가 번호 확인</h2><p>이 ZIP의 번호가 새찬송가 645장 번호와 일치하는 것을 확인하셨나요? 번호가 다르면 다른 찬송이 재생될 수 있습니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="primary">확인했어요</button></div>');if(!confirm)return;}
  let plan=WorshipZip.plan(entries,answer.mode);if(!plan.length)throw Error("등록 가능한 번호 파일이 없습니다.");
  if(plan.reduce((a,x)=>a+x.entry.length,0)>256*1024*1024)throw Error("한 번에 256MB 이하의 악보를 등록해 주세요.");
- let added=0,skipped=0,failed=0,last=null;
+ let added=0,skipped=0,failed=0,last=null,first=null;renderArchiveProgress("반주 파일 "+plan.length+"곡 확인 · 등록 시작");
  for(let [i,item] of plan.entries()){
   let e=item.entry,leaf=e.name.split("/").pop(),number=item.number,id=answer.mode==="new"?hymnId(number):answer.mode==="archive"?"a"+number:"z:"+e.name;
-  if(songs[id]&&answer.duplicate==="skip"){skipped++;continue;}
+  if(songs[id]&&answer.duplicate==="skip"){skipped++;first=first||id;if(i%10===0||i===plan.length-1)renderArchiveProgress("등록 확인 중 "+(i+1)+" / "+plan.length);continue;}
   try{
    let data=await WorshipZip.read(buffer,e),xml=/\.(xml|musicxml)$/i.test(leaf);xml?xmlParse(new TextDecoder().decode(data)):midiParse(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
    let blob=new Blob([data],{type:xml?"application/xml":"audio/midi"}),name=answer.mode==="archive"?String(number).padStart(3,"0")+"장 · 번호별 반주":leaf.replace(/\.[^.]+$/,"");
-   let s={id,name,filename:leaf,format:xml?"xml":"midi",blob};await put("songs",id,s);songs[id]=s;added++;last=id;
+   let s={id,name,filename:leaf,format:xml?"xml":"midi",blob};await put("songs",id,s);songs[id]=s;added++;last=id;first=first||id;
   }catch(err){failed++;console.warn("ZIP 항목 등록 실패",leaf,err.message)}
   if(i%10===0||i===plan.length-1)renderArchiveProgress("등록 중 "+(i+1)+" / "+plan.length);
  }
- if(last){let target=answer.mode==="new"?"hymn":answer.mode==="archive"?"archive":"midi";if(page!==target)go(target);await choose(answer.mode==="archive"?plan.map(x=>"a"+x.number).find(id=>songs[id])||last:last);}
- redrawList();updateSpace();let result="등록 "+added+"곡 · 유지 "+skipped+"곡 · 실패 "+failed+"곡";renderArchiveProgress(result);toast(result);
+ if(first){let target=answer.mode==="new"?"hymn":answer.mode==="archive"?"archive":"midi";if(page!==target)go(target);filter="all";$("search").value="";document.querySelectorAll("[data-filter]").forEach(b=>b.classList.toggle("active",b.dataset.filter==="all"));await choose(first);}
+ redrawList();updateSpace();let result=(added===0&&skipped>0?"이미 등록된 반주 "+skipped+"곡을 열었습니다.":"등록 "+added+"곡 · 기존 유지 "+skipped+"곡 · 실패 "+failed+"곡")+(first&&answer.mode==="archive"?" · 번호별 반주":"");renderArchiveProgress(result);toast(result);
 }
 
+let importing=false;
+async function routeImport(files,forced=null){
+ if(importing){toast("현재 파일을 등록하고 있습니다.");return}
+ if(!files.length)return;
+ importing=true;for(let id of ["importBtn","zipBtn","sampleImport","addFont","attachBtn","globalImport"])$(id).disabled=true;
+ try{
+  let raw=files.filter(f=>/\.(mid|midi|xml|musicxml)$/i.test(f.name));
+  if(raw.length>1&&!forced){await importSongs(raw);renderArchiveProgress(raw.length+"개 MIDI·악보 확인 완료 · 등록 목록을 확인하세요.");files=files.filter(f=>!raw.includes(f))}
+  for(let f of files){
+   try{
+    renderArchiveProgress(f.name+" · 파일 종류 확인 중");
+    if(/\.zip$/i.test(f.name)){
+     if(f.size>256*1024*1024)throw Error("ZIP은 256MB 이하만 등록할 수 있습니다.");
+     let buf=await f.arrayBuffer(),midis=WorshipZip.entries(buf),fontEntries=WorshipZip.entries(buf,"fonts");
+     if(!midis.length&&!fontEntries.length)throw Error("ZIP 안에 지원하는 MIDI·MusicXML·SF2·DAT가 없습니다.");
+     if(midis.length){await importZip(f,buf)}
+     if(fontEntries.length){let before=Object.keys(fonts).length;await fontInputs([f],buf);let registered=Object.values(fonts).find(Orchestra.is);if(registered||Object.keys(fonts).length>before){renderArchiveProgress("악기 샘플 확인 완료 · "+(registered?registered.name+" · "+registered.presets.length+"개 음색":"등록된 샘플 음원"));}else renderArchiveProgress("악기 등록을 확인하지 못했습니다. 파일 형식 또는 저장 공간을 확인하세요.")}
+    }else if(/\.(sf2|dat)$/i.test(f.name)){
+     await fontInputs([f]);let bank=Object.values(fonts).find(x=>x.name===f.name);renderArchiveProgress(bank?"악기 등록 완료 · "+bank.presets.length+"개 샘플 음색":"악기 등록 실패 · 파일 형식을 확인하세요.");
+    }else if(/\.(mid|midi|xml|musicxml)$/i.test(f.name)){
+     await importSongs([f],forced);renderArchiveProgress("파일 확인 완료 · "+f.name+" · "+(current()?.filename===f.name?"등록됨":"등록 상태를 확인하세요."));
+    }else throw Error("지원하지 않는 파일 형식입니다.");
+   }catch(err){let msg=f.name+" · 등록 실패: "+err.message;renderArchiveProgress(msg);toast(msg)}
+  }
+ }finally{importing=false;for(let id of ["importBtn","zipBtn","sampleImport","addFont","attachBtn","globalImport"])$(id).disabled=false}
+}
 // Keep the current runtime available until the user explicitly applies an update.
 function trackUpdateWork(fn){return async function(...args){if(updateApplying){toast("업데이트 적용 중입니다.");return}updateWork++;try{return await fn(...args)}finally{updateWork--}}}
 choose=trackUpdateWork(choose); start=trackUpdateWork(start); keyOn=trackUpdateWork(keyOn);
-fontInputs=trackUpdateWork(fontInputs); importZip=trackUpdateWork(importZip); importSongs=trackUpdateWork(importSongs); importFonts=trackUpdateWork(importFonts);
+routeImport=trackUpdateWork(routeImport); fontInputs=trackUpdateWork(fontInputs); importZip=trackUpdateWork(importZip); importSongs=trackUpdateWork(importSongs); importFonts=trackUpdateWork(importFonts);
 exportWav=trackUpdateWork(exportWav); backup=trackUpdateWork(backup); restore=trackUpdateWork(restore);fade=trackUpdateWork(fade);
 let forcedImport=null;
 $("nav").onclick=e=>{let b=e.target.closest("[data-page]");if(b)go(b.dataset.page)};
@@ -147,7 +173,7 @@ $("songs").onclick=e=>{let b=e.target.closest("[data-id]");if(b)choose(b.dataset
 $("search").oninput=()=>{clearTimeout(queryTimer);queryTimer=setTimeout(redrawList,70)};
 $("filters").onclick=e=>{let b=e.target.closest("[data-filter]");if(b){filter=b.dataset.filter;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("active",x===b));redrawList()}};
 $("importBtn").onclick=()=>{forcedImport=null;$("songFiles").click()};
-$("songFiles").onchange=e=>{let f=[...e.target.files];e.target.value="";importSongs(f,forcedImport);forcedImport=null};
+$("songFiles").onchange=e=>{let f=[...e.target.files],forced=forcedImport;e.target.value="";forcedImport=null;routeImport(f,forced)};
 $("attachBtn").onclick=async()=>{if(!current()){forcedImport=selected==="none"?null:selected;$("songFiles").click();return}let v=await dialog('<h2>파일 관리</h2><p>'+esc(current().filename)+'</p><select name="action"><option value="replace">파일 교체</option><option value="delete">연결 파일 삭제</option></select><div class="row"><button data-cancel>취소</button><button data-ok class="primary">확인</button></div>');if(!v)return;if(v.action==="replace"){forcedImport=selected;$("songFiles").click()}else{let r=await dialog('<h2>등록 파일 삭제</h2><p>기기에 저장된 파일만 삭제합니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(r){stop();await del("songs",selected);delete songs[selected];await choose(isHymn(selected)?selected:ids()[0]||"none");toast("삭제 완료")}}};
 $("favBtn").onclick=()=>{if(selected==="none")return;prefs.fav=prefs.fav.includes(selected)?prefs.fav.filter(x=>x!==selected):[...prefs.fav,selected];save();refreshControls();redrawList()};
 $("queueBtn").onclick=()=>{if(selected==="none")return;prefs.queue.push(selected);save();drawQueue();toast("예배 순서 추가")};
@@ -159,7 +185,7 @@ $("slow").onclick=()=>change("speed",-5,50,150);$("fast").onclick=()=>change("sp
 $("rangeBtn").onclick=async()=>{pause();let r=range(),v=await dialog('<h2>반복 구간 설정</h2><p class="muted">한 절의 시작·끝 초를 직접 지정하면 해당 구간을 반복합니다. 자동 절 인식은 제공하지 않습니다.</p><div class="inputrow"><label>시작(초)<input type="number" name="start" min="0" step=".1" value="'+r.start.toFixed(2)+'"></label><label>끝(초)<input type="number" name="end" min="0" step=".1" value="'+r.end.toFixed(2)+'"></label></div><div class="row"><button data-cancel>취소</button><button class="primary" data-ok>적용</button></div>');if(v){let s=+v.start,e=+v.end;if(!(s>=0&&e>s&&e<=parsed.duration+.01))return toast("유효한 구간을 입력해 주세요.");prefs.ranges[selected]={start:s,end:Math.min(e,parsed.duration)};position=s;save();refreshControls()}};
 $("master").oninput=e=>{prefs.master=+e.target.value;if(master&&ctx)master.gain.setTargetAtTime(prefs.master/100,ctx.currentTime,.025);save();refreshControls()};
 $("mixReset").onclick=()=>{pause();for(let ch of Object.keys(mixer))mixer[ch]={volume:100,mute:false,solo:false,bank:defaultBank(),patch:"auto"};save();drawMixer()};
-$("exportWav").onclick=exportWav;$("addFont").onclick=()=>$("fontFiles").click();$("sampleImport").onclick=()=>$("fontFiles").click();$("fontFiles").onchange=async e=>{let f=[...e.target.files];e.target.value="";$("sampleImport").disabled=true;$("addFont").disabled=true;try{await fontInputs(f)}catch(err){toast("악기 등록 실패: "+err.message)}finally{$("sampleImport").disabled=false;$("addFont").disabled=false}};
+$("exportWav").onclick=exportWav;$("addFont").onclick=()=>$("fontFiles").click();$("sampleImport").onclick=()=>$("fontFiles").click();$("fontFiles").onchange=e=>{let f=[...e.target.files];e.target.value="";routeImport(f)};
 $("studioBank").onchange=drawPatches;$("testNote").onclick=async()=>{let k=12*(octave+1);await keyOn(k);setTimeout(()=>keyOff(k),1000)};
 $("fonts").onclick=async e=>{let b=e.target.closest("button");if(!b)return;if(b.dataset.font){$("studioBank").value=b.dataset.font;drawPatches()}if(b.dataset.default){stop();allKeysOff();setDefaultBank(b.dataset.default);drawFonts();drawMixer();toast("기본 반주 샘플 악기 변경 완료")}if(b.dataset.remove){let id=b.dataset.remove,r=await dialog('<h2>악기 삭제</h2><p>'+esc(fonts[id].name)+'를 기기에서 삭제할까요?</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(r){stop();allKeysOff();await del("fonts",id);delete fonts[id];bankCache.delete(id);if(prefs.defaultBank===id)prefs.defaultBank="builtin";for(let m of Object.values(prefs.mix))for(let x of Object.values(m))if(x.bank===id){x.bank="builtin";x.patch="auto"}save();drawFonts();drawMixer()}}};
 $("octDown").onclick=()=>{allKeysOff();octave=Math.max(1,octave-1);makeKeyboard()};$("octUp").onclick=()=>{allKeysOff();octave=Math.min(6,octave+1);makeKeyboard()};
@@ -168,9 +194,11 @@ const qkeys={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12};let physica
 $("midiConnect").onclick=async()=>{try{if(!navigator.requestMIDIAccess)throw Error("이 브라우저는 Web MIDI를 지원하지 않습니다. Chrome/Edge를 사용하세요.");await audioReady();midiAccess=await navigator.requestMIDIAccess();let bind=()=>{for(let input of midiAccess.inputs.values())input.onmidimessage=e=>{if(page!=="studio")return;let [status,k,v]=e.data;if((status&240)===144&&v)keyOn(k,v);else if((status&240)===128||(status&240)===144)keyOff(k)};$("midiConnect").textContent="MIDI "+midiAccess.inputs.size+"대 연결";toast(midiAccess.inputs.size+"대 MIDI 입력 확인")};bind();midiAccess.onstatechange=bind}catch(e){toast(e.message)}};
 $("theme").onchange=e=>{prefs.theme=e.target.value;applyPrefs();save()};$("persist").onclick=async()=>{try{let yes=await navigator.storage.persist();toast(yes?"영구 저장 허용":"브라우저에서 영구 저장을 허용하지 않았습니다. 백업을 권장합니다.")}catch(e){toast(e.message)}};$("backup").onclick=backup;$("restore").onclick=()=>$("backupFile").click();$("backupFile").onchange=e=>{let f=e.target.files[0];e.target.value="";if(f)restore(f)};
 $("zipBtn").onclick=()=>$("zipFile").click();
-$("zipFile").onchange=async e=>{let f=e.target.files[0];e.target.value="";if(!f)return;$("zipBtn").disabled=true;try{await importZip(f)}catch(err){renderArchiveProgress("등록 실패: "+err.message);toast(err.message)}finally{$("zipBtn").disabled=false}};
+$("zipFile").onchange=e=>{let f=[...e.target.files];e.target.value="";routeImport(f)};
+$("globalImport").onclick=()=>$("zipFile").click();
+$("importResultDismiss").onclick=()=>$("importResult").classList.add("hide");
 $("quickBank").onchange=updateQuickAvailability;
 $("quickInstruments").onclick=async e=>{let b=e.target.closest("[data-patch]");if(!b||!parsed||b.disabled)return;let bank=$("quickBank").value,patch=b.dataset.patch;pause();try{await loadFont(bank);for(let c of parsed.channels){if(c.ch===9)continue;Object.assign(mixer[c.ch],{bank,patch})}save();drawMixer();toast(b.innerText.split("\n")[0]+" 적용")}catch(err){toast(err.message)}};
 $("studioPatch").onchange=studioTiles;
 $("studioInstruments").onclick=e=>{let b=e.target.closest("[data-patch]");if(!b||b.disabled)return;allKeysOff();$("studioPatch").value=b.dataset.patch;studioTiles()};
-(async()=>{try{titles=await fetch("titles.json").then(r=>{if(!r.ok)throw Error("찬송가 목록 불러오기 실패");return r.json()});db=await openDB();songs=Object.fromEntries((await all("songs")).map(x=>[x.id,x]));fonts=Object.fromEntries((await all("fonts")).map(x=>[x.id,x]));prefs={...prefs,...await get("meta","prefs")};if(defaultBank()==="builtin"){let orch=Object.values(fonts).find(Orchestra.is);if(orch)setDefaultBank(orch.id)}applyPrefs();drawFonts();makeKeyboard();await choose("h1");updateSpace();window.WorshipUpdates?.boot()}catch(e){toast("초기화 실패: "+e.message);$("storageStatus").textContent="저장 오류"}})();
+(async()=>{try{titles=await fetch("titles.json").then(r=>{if(!r.ok)throw Error("찬송가 목록 불러오기 실패");return r.json()});db=await openDB();songs=Object.fromEntries((await all("songs")).map(x=>[x.id,x]));fonts=Object.fromEntries((await all("fonts")).map(x=>[x.id,x]));prefs={...prefs,...await get("meta","prefs")};if(defaultBank()==="builtin"){let orch=Object.values(fonts).find(Orchestra.is);if(orch)setDefaultBank(orch.id)}applyPrefs();drawFonts();makeKeyboard();let desired=prefs.lastSong;if(!desired||!songs[desired])desired=Object.keys(songs).find(isArchive)||Object.keys(songs).find(isHymn)||Object.keys(songs)[0]||"h1";if(pageFor(desired)!==page)go(pageFor(desired));await choose(desired);updateSpace();window.WorshipUpdates?.boot()}catch(e){toast("초기화 실패: "+e.message);$("storageStatus").textContent="저장 오류"}})();

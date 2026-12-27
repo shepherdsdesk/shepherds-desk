@@ -1,6 +1,6 @@
 "use strict";
 // Change VERSION and version.json together in each atomic GitHub release.
-const VERSION="1.3.0", CACHE="worship-studio-"+VERSION;
+const VERSION="1.3.1", CACHE="worship-studio-"+VERSION;
 const FILES=["index.html","engine.js","zip.js","orchestra.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","version.json"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
