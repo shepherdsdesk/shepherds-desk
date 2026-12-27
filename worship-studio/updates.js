@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"1.3.0",date:"2026-12-28",title:"실제 오케스트라 음색 적용",changes:["사용자 오케스트라 SF2/DAT 및 ZIP 로컬 등록","실제 샘플 악기 자동 배정 및 기본 반주 설정"]},
  {version:"1.2.0",date:"2026-12-28",title:"ZIP 일괄 등록 및 쉬운 악기 설정",changes:["ZIP 직접 등록과 번호별 반주 목록","원터치 악기 선택과 세부 채널 믹서","반응형 디자인 개선"]},
  {version:"1.1.0",date:"2026-12-28",title:"업데이트 관리 및 예배 중 재생 보호",changes:["새 버전 자동 확인 및 안내","현재·최신 버전 표시 및 접을 수 있는 변경 내역","재생·연주·파일 작업 중 적용 차단","기존 파일과 설정 유지"]},
  {version:"1.0.0",date:"2026-12-28",title:"Worship Studio 최초 배포",changes:["새찬송가 645장 목록, MIDI·MusicXML 등록","SF2 가상악기, 채널 믹서, 백업·복원"]}];

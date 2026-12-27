@@ -2,7 +2,7 @@
 // Local-only ZIP reader. Only explicitly selected MIDI/MusicXML entries are inflated.
 const WorshipZip=(()=>{
 const MAX=64*1024*1024;
-function entries(buffer){
+function entries(buffer,kind="songs"){
  const v=new DataView(buffer), bytes=new Uint8Array(buffer),n=v.byteLength;
  let end=-1;for(let p=n-22;p>=Math.max(0,n-65557);p--)if(v.getUint32(p,true)===0x06054b50&&p+22+v.getUint16(p+20,true)===n){end=p;break}
  if(end<0)throw Error("ZIP 목록을 읽을 수 없습니다.");
@@ -14,23 +14,24 @@ function entries(buffer){
   let flags=v.getUint16(pos+8,true),method=v.getUint16(pos+10,true),crc=v.getUint32(pos+16,true),compressed=v.getUint32(pos+20,true),length=v.getUint32(pos+24,true),nl=v.getUint16(pos+28,true),extra=v.getUint16(pos+30,true),comment=v.getUint16(pos+32,true),offset=v.getUint32(pos+42,true),next=pos+46+nl+extra+comment;
   if(next>limit)throw Error("손상된 ZIP 항목입니다.");
   let name=new TextDecoder().decode(bytes.subarray(pos+46,pos+46+nl)).replace(/\\/g,"/");pos=next;
-  if(!name.startsWith("__MACOSX/")&&!name.split("/").some(x=>x===".."||x.startsWith("._"))&&/\.(mid|midi|xml|musicxml)$/i.test(name))out.push({name,flags,method,crc,compressed,length,offset});
+  if(!name.startsWith("__MACOSX/")&&!name.split("/").some(x=>x===".."||x.startsWith("._"))&&(kind==="fonts"?/\.(sf2|dat)$/i.test(name):/\.(mid|midi|xml|musicxml)$/i.test(name)))out.push({name,flags,method,crc,compressed,length,offset});
  }
  return out;
 }
-function crc32(data){let crc=0xffffffff;for(let b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return (crc^0xffffffff)>>>0}
-async function read(buffer,e){
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);return c>>>0});
+function crc32(data){let crc=0xffffffff;for(let b of data)crc=(crc>>>8)^crcTable[(crc^b)&255];return (crc^0xffffffff)>>>0}
+async function read(buffer,e,max=MAX){
  const v=new DataView(buffer),p=e.offset;
- if(e.flags&1||e.length>MAX||e.compressed>MAX||p+30>v.byteLength||v.getUint32(p,true)!==0x04034b50)throw Error("암호화되었거나 지원하지 않는 파일입니다.");
+ if(e.flags&1||e.length>max||e.compressed>max||p+30>v.byteLength||v.getUint32(p,true)!==0x04034b50)throw Error("암호화되었거나 지원하지 않는 파일입니다.");
  let start=p+30+v.getUint16(p+26,true)+v.getUint16(p+28,true);
  if(start+e.compressed>v.byteLength)throw Error("ZIP 파일 범위 오류");
  let packed=new Uint8Array(buffer,start,e.compressed),data;
  if(e.method===0)data=packed;
  else if(e.method===8){
   if(typeof DecompressionStream==="undefined")throw Error("이 브라우저는 ZIP 해제를 지원하지 않습니다. 최신 Chrome을 사용하세요.");
-  const reader=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(),chunks=[];let total=0;
-  try{while(true){let r=await reader.read();if(r.done)break;total+=r.value.length;if(total>e.length||total>MAX){await reader.cancel();throw Error("ZIP 해제 크기 오류")}chunks.push(r.value)}}finally{reader.releaseLock()}
-  data=new Uint8Array(total);let at=0;for(let c of chunks){data.set(c,at);at+=c.length}
+  const reader=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(),out=new Uint8Array(e.length);let total=0;
+  try{while(true){let r=await reader.read();if(r.done)break;total+=r.value.length;if(total>e.length||total>max){await reader.cancel();throw Error("ZIP 해제 크기 오류")}out.set(r.value,total-r.value.length)}}finally{reader.releaseLock()}
+  data=out.subarray(0,total)
  }else throw Error("지원하지 않는 압축 방식입니다.");
  if(data.length!==e.length||crc32(data)!==e.crc)throw Error("ZIP 무결성 검사 실패");
  return data;
