@@ -1,7 +1,7 @@
 "use strict";
 // Change VERSION and version.json together in each atomic GitHub release.
-const VERSION="1.3.1", CACHE="worship-studio-"+VERSION;
-const FILES=["index.html","engine.js","zip.js","orchestra.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","version.json"];
+const VERSION="1.5.0", CACHE="worship-studio-"+VERSION;
+const FILES=["index.html","engine.js","zip.js","orchestra.js","hymn-map.js","free-gm.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","version.json"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   // Force a network read to avoid pre-caching an older HTTP-cached release.

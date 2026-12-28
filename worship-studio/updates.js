@@ -2,6 +2,8 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"1.5.0",date:"2026-12-28",title:"샘플 악기 및 전문 UI 개선",changes:["TimGM6mb GM 샘플 악기 설치","악기 종류별 선택 및 검색","공식 안내 문구 정리 및 반응형 화면 개선","기존 오케스트라와 반주 보존"]},
+ {version:"1.4.0",date:"2026-12-28",title:"새찬송가 대응 반주 연결 및 문구 정리",changes:["통일찬송가 480곡 새찬송가 번호 연결","원본 유지 및 연결 해제","공식 안내 문구 정리"]},
  {version:"1.3.1",date:"2026-12-28",title:"파일 자동 판별 및 반주 등록 개선",changes:["반주와 악기 ZIP 자동 판별","중복 파일 유지 및 번호별 반주 자동 열기","등록 상태 표시와 마지막 선택 복원"]},
  {version:"1.3.0",date:"2026-12-28",title:"실제 오케스트라 음색 적용",changes:["사용자 오케스트라 SF2/DAT 및 ZIP 로컬 등록","실제 샘플 악기 자동 배정 및 기본 반주 설정"]},
  {version:"1.2.0",date:"2026-12-28",title:"ZIP 일괄 등록 및 쉬운 악기 설정",changes:["ZIP 직접 등록과 번호별 반주 목록","원터치 악기 선택과 세부 채널 믹서","반응형 디자인 개선"]},
