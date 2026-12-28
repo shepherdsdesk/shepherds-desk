@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.4",date:"2026-12-28",title:"Mac 악보 자동 연결",changes:["더블클릭 연결 도구 ZIP 제공","연결 승인으로 자동 연결·변환","기존 코드 설정은 문제 해결 메뉴로 이동"]},
  {version:"3.0.3",date:"2026-12-28",title:"쉬운 악보 변환 센터",changes:["파일 형식 자동 판별 및 3단계 안내","12초 미리 듣기·저장 후 재생","전문 편집 기능 분리"]},
  {version:"3.0.2",date:"2026-12-28",title:"노래방형 자동 자막",changes:["재생 위치에 맞춘 가사 자동 전환 및 색상 진행","등록 가사 예상 싱크와 곡별 싱크 보정","외부 예배 화면 자막 진행 연동","설치형 앱 아이콘 갱신 감지 개선"]},
  {version:"3.0.1",date:"2026-12-28",title:"Modern Worship 브랜드 아이콘",changes:["네이비·민트 파형 로고","앱 아이콘과 파비콘 통일","기존 반주 및 설정 유지"]},

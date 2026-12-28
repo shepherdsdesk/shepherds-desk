@@ -106,7 +106,7 @@ async function workshopSelectFile(file){
  let scan=/\.(pdf|png|jpe?g|tiff?)$/i.test(file.name),direct=/\.(xml|musicxml|mxl|midi?)$/i.test(file.name);
  if(!scan&&!direct)return workshopNotice("PDF, PNG, JPG, TIFF, MusicXML, MXL, MIDI 파일을 선택해 주세요.",true);
  workshopStopPreview();omrReset();workshopResetOptions();scoreInputName="";workshopInputLabel=file.name;reviewLoad(null,false);
- if(scan){if(omrSetFile(file)){workshopNotice("사진·PDF 악보를 선택했습니다. Mac 연결 후 자동 변환하세요.");if(!$("omrToken").value.trim())$("workshopConnection").open=true;}scoreWorkshopDraw();return}
+ if(scan){if(omrSetFile(file)){workshopNotice("사진·PDF 악보를 선택했습니다. 악보 자동 변환을 눌러 주세요.");}scoreWorkshopDraw();return}
  workshopLoading=true;updateWork++;workshopNotice("음표를 읽는 중입니다…");scoreWorkshopDraw();
  try{await scoreWorkshopRead(file)}finally{workshopLoading=false;updateWork--;scoreWorkshopDraw()}
 }
