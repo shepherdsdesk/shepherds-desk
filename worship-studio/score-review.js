@@ -1,0 +1,78 @@
+"use strict";
+// Review only user-supplied notes. All changes happen on an independent copy.
+const OMR_URL="http://127.0.0.1:17643";
+let omrFile=null,omrSource=null,omrObjectURL=null,omrBusy=false,omrMusicXML=null,reviewOriginal=null,reviewRequired=false,reviewApproved=false,reviewPage=0,reviewUndo=[];
+const reviewClone=s=>s?JSON.parse(JSON.stringify(s)):null;
+function reviewCanExport(){return !reviewRequired||reviewApproved}
+function reviewLoad(source,requiresReview){
+ scoreInput=reviewClone(source);reviewOriginal=reviewClone(source);reviewRequired=!!requiresReview;reviewApproved=false;reviewUndo=[];reviewPage=0;
+ $("reviewFilter").value="all";$("reviewConfirm").checked=false;if(requiresReview)$("scoreReview").open=true;
+ reviewDraw();
+}
+function reviewGroups(){return [...new Set((scoreInput?.notes||[]).map(n=>String(n.voice??"CH "+(n.ch+1))))]}
+function reviewDraw(){
+ let panel=$("scoreReview"),s=scoreInput;panel.classList.toggle("hide",!s);if(!s)return;
+ let groups=reviewGroups(),filter=$("reviewFilter").value;$("reviewFilter").innerHTML='<option value="all">전체 성부</option>'+groups.map(g=>'<option value="'+esc(g)+'">'+esc(g.replace("satb:S","소프라노").replace("satb:A","알토").replace("satb:T","테너").replace("satb:B","베이스"))+'</option>').join("");
+ if(groups.includes(filter))$("reviewFilter").value=filter;else filter="all";
+ let indexed=s.notes.map((n,i)=>({n,i})).filter(x=>filter==="all"||String(x.n.voice??"CH "+(x.n.ch+1))===filter),pages=Math.max(1,Math.ceil(indexed.length/30));reviewPage=clamp(reviewPage,0,pages-1);
+ $("reviewStats").textContent=s.notes.length+"개 음표 · "+groups.length+"개 성부 · "+fmt(s.duration)+(reviewRequired?" · 인식 결과 검토 필요":"");
+ $("reviewPage").textContent=(reviewPage+1)+" / "+pages;
+ $("reviewPrev").disabled=reviewPage===0;$("reviewNext").disabled=reviewPage>=pages-1;$("reviewUndo").disabled=!reviewUndo.length;
+ $("reviewGate").classList.toggle("hide",!reviewRequired);$("reviewConfirm").checked=reviewApproved;
+ let rows=indexed.slice(reviewPage*30,reviewPage*30+30);
+ $("reviewTable").innerHTML=rows.map(({n,i})=>'<tr data-note="'+i+'"><td>'+esc(n.measure||"—")+'</td><td><span class="review-pitch">'+esc(reviewPitchName(n.key))+'</span><input data-val="key" type="number" min="0" max="127" value="'+n.key+'" aria-label="MIDI 음높이"></td><td><input data-val="start" type="number" min="0" max="3600" step=".001" value="'+n.start.toFixed(3)+'" aria-label="시작 초"></td><td><input data-val="duration" type="number" min=".02" max="3600" step=".001" value="'+(n.end-n.start).toFixed(3)+'" aria-label="지속 시간 초"></td><td><select data-val="voice" aria-label="성부 지정"><option value="">'+esc(String(n.voice??"CH "+(n.ch+1)))+' (유지)</option>'+["S","A","T","B"].map((v,j)=>'<option value="satb:'+v+'">'+ScoreWorkshop.labels[j]+'</option>').join("")+'</select></td><td><button data-action="save">적용</button> <button data-action="listen" aria-label="음표 듣기">듣기</button> <button data-action="remove" aria-label="음표 삭제">삭제</button></td></tr>').join("");
+}
+function reviewPitchName(key){return ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"][key%12]+(Math.floor(key/12)-1)}
+function reviewValidate(key,start,duration){return Number.isInteger(key)&&key>=0&&key<=127&&Number.isFinite(start)&&start>=0&&Number.isFinite(duration)&&duration>=.02&&start+duration<=3600}
+function reviewPush(){reviewUndo.push(reviewClone(scoreInput));if(reviewUndo.length>12)reviewUndo.shift()}
+function reviewChanged(){
+ scoreInput.notes.sort((a,b)=>a.start-b.start);scoreInput.duration=scoreInput.notes.reduce((duration,n)=>Math.max(duration,n.end),Math.max(.02,reviewOriginal?.duration||0));reviewApproved=false;reviewDraw();scoreWorkshopDraw();
+}
+function reviewEdit(i,key,start,duration,voice){
+ if(!reviewValidate(key,start,duration))throw Error("음높이 0~127, 양수 길이와 60분 이내 위치를 입력하세요.");
+ let n=scoreInput.notes[i];if(!n)throw Error("음표를 다시 선택하세요.");reviewPush();Object.assign(n,{key,start,end:start+duration,...(voice?{voice}:{})});reviewChanged();
+}
+function reviewRemove(i){if(scoreInput.notes.length<=1)throw Error("최소 한 음표가 필요합니다.");reviewPush();scoreInput.notes.splice(i,1);reviewChanged()}
+function reviewAdd(key,start,duration,ch,voice){
+ if(!reviewValidate(key,start,duration))throw Error("음높이, 시작 위치, 지속 시간을 확인하세요.");let c=scoreInput.channels.find(c=>c.ch===ch);if(!c)throw Error("채널을 선택하세요.");
+ reviewPush();scoreInput.notes.push({key,start,end:start+duration,vel:82,ch,program:c.program,bank:c.bank||0,vol:.8,pan:64,...(voice?{voice}:{})});reviewChanged();
+}
+async function reviewListen(key){
+ if(playing)return toast("반주를 정지한 뒤 음표를 확인하세요.");
+ try{await audioReady();simpleVoice(ctx,master,0,key,80,ctx.currentTime+.015,.45,.4)}catch(e){toast(e.message)}
+}
+function omrReset(){
+ if(omrObjectURL)URL.revokeObjectURL(omrObjectURL);omrObjectURL=null;omrFile=null;omrSource=null;omrMusicXML=null;
+ $("omrFileName").textContent="선택한 파일 없음";$("omrPreview").innerHTML="";$("omrPreview").classList.add("hide");$("omrRecognize").disabled=true;$("omrXMLSave").disabled=true;$("omrStatus").textContent="연결 대기";
+}
+function omrSetFile(file){
+ if(!file)return;if(file.size>30*1024*1024)return toast("30 MB 이하 파일을 선택하세요.");
+ let ext=file.name.split(".").pop().toLowerCase();if(!["pdf","png","jpg","jpeg","tif","tiff"].includes(ext))return toast("PDF·PNG·JPG·TIFF만 지원합니다. WEBP는 PNG로 변환해 주세요.");
+ omrFile=file;omrMusicXML=null;$("omrXMLSave").disabled=true;$("omrFileName").textContent=file.name+" · "+(file.size/1024/1024).toFixed(1)+" MB";
+ if(omrObjectURL)URL.revokeObjectURL(omrObjectURL);omrObjectURL=URL.createObjectURL(file);
+ let preview=$("omrPreview");preview.classList.remove("hide");preview.innerHTML=ext==="pdf"?'<iframe title="원본 PDF 미리보기" src="'+omrObjectURL+'"></iframe>':["png","jpg","jpeg"].includes(ext)?'<img alt="원본 악보 미리보기" src="'+omrObjectURL+'">':'<p class="muted">TIFF 미리보기는 지원하지 않습니다.</p>';$( "omrRecognize").disabled=false;
+}
+async function omrFetch(path,extra={}){
+ let token=$("omrToken").value.trim();if(!token)throw Error("로컬 연결 도구 터미널에 표시된 연결 코드를 입력하세요.");
+ let ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),path==="/convert"?330000:8000);
+ try{let r=await fetch(OMR_URL+path,{method:"POST",headers:{"X-Worship-Token":token,...extra.headers},body:extra.body,signal:ctrl.signal,cache:"no-store",credentials:"omit"});if(!r.ok)throw Error((await r.json().catch(()=>({error:"연결 오류 "+r.status}))).error);return path==="/convert"?{data:await r.blob(),ext:r.headers.get("X-Worship-Extension")}:await r.json()}
+ catch(e){if(e instanceof TypeError||e.name==="AbortError")throw Error("로컬 연결에 실패했습니다. 연결 도구 실행 및 브라우저 로컬 네트워크 권한을 확인하거나 직접 변환 페이지를 사용하세요.");throw e}finally{clearTimeout(timer)}
+}
+async function omrRecognize(){
+ if(!omrFile||omrBusy)return;omrBusy=true;updateWork++;let source=omrFile;for(let id of ["omrRecognize","omrFile","omrConnect","workshopFile","workshopClose","workshopDownload","workshopRegister"])$(id).disabled=true;
+ $("omrStatus").textContent="악보 인식 중 · 페이지 수에 따라 최대 5분 정도 걸립니다.";
+ try{let {data,ext}=await omrFetch("/convert",{headers:{"Content-Type":"application/octet-stream","X-Worship-Extension":source.name.split(".").pop().toLowerCase()},body:source});if(![".mxl",".xml",".musicxml"].includes(ext))throw Error("MusicXML 결과 형식을 확인할 수 없습니다.");
+ let f=new File([data],source.name.replace(/\.[^.]+$/,"")+ext,{type:"application/octet-stream"});if(!await scoreWorkshopRead(f,true))throw Error($("workshopWarning").textContent||"인식 결과를 읽지 못했습니다.");omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrStatus").textContent="인식 완료 · 음표와 성부를 검토한 뒤 MIDI로 저장하세요.";$("scoreReview").scrollIntoView({block:"start",behavior:"smooth"});
+ }catch(e){$("omrStatus").textContent=e.message}finally{omrBusy=false;updateWork--;for(let id of ["omrRecognize","omrFile","omrConnect","workshopFile","workshopClose"])$(id).disabled=false;scoreWorkshopDraw()}
+}
+function omrRegisteredOriginal(){if(!omrSource)return null;let ext=omrSource.name.split(".").pop().toLowerCase(),type={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg"}[ext];return type?new File([omrSource],omrSource.name,{type}):null}
+function initScoreReview(){
+ $("omrFile").onchange=e=>{let f=e.target.files[0];e.target.value="";omrSetFile(f)};
+ $("omrConnect").onclick=async()=>{try{$("omrStatus").textContent="연결 확인 중";let x=await omrFetch("/status");$("omrStatus").textContent=x.ready?(x.busy?"인식 작업 중":"Audiveris 연결 완료"):"Audiveris를 설치한 뒤 로컬 연결 도구를 다시 실행하세요."}catch(e){$("omrStatus").textContent=e.message}};
+ $("omrRecognize").onclick=omrRecognize;$("omrXMLSave").onclick=()=>{if(omrMusicXML)download(omrMusicXML,omrMusicXML.name)};
+ $("reviewFilter").onchange=()=>{reviewPage=0;reviewDraw()};$("reviewPrev").onclick=()=>{reviewPage--;reviewDraw()};$("reviewNext").onclick=()=>{reviewPage++;reviewDraw()};$("reviewConfirm").onchange=e=>{reviewApproved=e.target.checked;scoreWorkshopDraw()};
+ $("reviewUndo").onclick=()=>{if(reviewUndo.length){scoreInput=reviewUndo.pop();reviewApproved=false;reviewDraw();scoreWorkshopDraw()}};
+ $("reviewReset").onclick=async()=>{if(!reviewOriginal)return;reviewPush();scoreInput=reviewClone(reviewOriginal);reviewApproved=false;reviewDraw();scoreWorkshopDraw()};
+ $("reviewTable").onclick=e=>{let b=e.target.closest("[data-action]");if(!b)return;let row=b.closest("[data-note]"),i=+row.dataset.note,input=k=>row.querySelector('[data-val="'+k+'"]').value;try{if(b.dataset.action==="remove")reviewRemove(i);else if(b.dataset.action==="listen"){let key=Number(input("key"));if(Number.isInteger(key)&&key>=0&&key<=127)reviewListen(key)}else{if(["key","start","duration"].some(k=>input(k)===""))throw Error("음표 값을 입력하세요.");reviewEdit(i,+input("key"),+input("start"),+input("duration"),input("voice"))}}catch(e){toast(e.message)}};
+ $("reviewAdd").onclick=()=>{if(!scoreInput)return;try{let key=$("reviewAddKey").value,start=$("reviewAddStart").value,dur=$("reviewAddDuration").value;if(!key||!start||!dur)throw Error("음표 값을 입력하세요.");reviewAdd(+key,+start,+dur,scoreInput.channels[0].ch,$("reviewAddVoice").value)}catch(e){toast(e.message)}};
+}

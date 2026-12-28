@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"2.3.0",date:"2026-12-28",title:"로컬 악보 자동 인식 및 음표 검토",changes:["Mac Audiveris 로컬 PDF·사진 악보 인식","음표·성부 검토와 수정, MIDI 저장","원본과 기존 반주 유지"]},
  {version:"2.2.0",date:"2026-12-28",title:"외부 MIDI·가사 반복·악보 변환",changes:["Logic Pro·HALion 외부 MIDI 출력","가사 ZIP 등록과 전체 가사 보기","한 절 반주 전체 절 반복","MusicXML·MXL MIDI 변환 및 4부 악기 배정·코드 분석"]},
  {version:"2.1.0",date:"2026-12-28",title:"새찬송가 645곡 분류 및 절별 가사 싱크",changes:["상태별 검색 및 반주 연결","악보·가사 ZIP 일괄 등록","원본 확인 후 구절 싱크 적용 및 절별 진행","기존 음원과 설정 보존"]},
  {version:"2.0.0",date:"2026-12-28",title:"예배 중심 가사·악보와 실시간 반주 조합",changes:["가사·악보 중심 화면 및 항상 표시되는 플레이어","가사 동기화, 원본 악보 등록","추천 및 사용자 악기 조합, 재생 중 적용","기존 음원과 설정 보존"]},
