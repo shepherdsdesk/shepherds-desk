@@ -1,5 +1,5 @@
 "use strict";
-let stageMode="both",stageFocused=false,manualLyricIndex=0,lyricRenderKey="",scoreRenderKey="",scoreURL=null,scoreURLId="",arrangementRequest=0,draftLayers=[],lastStageSong="",lastStageParsed=null,embeddedParsed=null,embeddedDoc=null,scoreNotesSource=null,scoreNotesChannel=null,scoreNotesList=[];
+let lyricAllOpen=false,stageMode="both",stageFocused=false,manualLyricIndex=0,lyricRenderKey="",scoreRenderKey="",scoreURL=null,scoreURLId="",arrangementRequest=0,draftLayers=[],lastStageSong="",lastStageParsed=null,embeddedParsed=null,embeddedDoc=null,scoreNotesSource=null,scoreNotesChannel=null,scoreNotesList=[];
 function getArrangement(){return prefs.arrangements?.[selected]||null}
 function clearArrangement(){if(prefs.arrangements?.[selected])delete prefs.arrangements[selected];drawArrangement()}
 function gmBank(){return fonts[FreeGM.id]?FreeGM.id:Object.values(fonts).find(f=>new Set(f.presets.filter(p=>p.bank===0).map(p=>p.program)).size===128)?.id||"builtin"}
@@ -54,17 +54,17 @@ async function saveLayerPreset(){
  if(!draftLayers.every(validBankLayer)||!draftLayers.some(l=>l.volume>0))return toast("악기와 볼륨을 확인해 주세요.");
  let p={id:edit||uid(),name,layers:draftLayers.map(l=>({...l}))};prefs.userArrangements||=[];let n=prefs.userArrangements.findIndex(x=>x.id===edit);if(n>=0)prefs.userArrangements[n]=p;else prefs.userArrangements.push(p);save();$("layerEditor").classList.add("hide");drawArrangement();if(parsed)await applyArrangement(p);else toast("사용자 조합 저장 완료");
 }
-function lyricDoc(){let audit=hymnAuditDoc();if(audit)return audit;let l=prefs.lyrics?.[selected]||(!prefs.lyrics?.[selected]&&linkedOld(selected)?prefs.lyrics?.["a"+linkedOld(selected)]:null);if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
+function lyricDoc(){let audit=hymnAuditDoc();if(audit)return audit;let l=registeredLyric();if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
 function lyricPosition(p){let doc=lyricDoc(),lines=doc.lines||[];return doc.timed?WorshipView.activeIndex(lines,p):Math.min(manualLyricIndex,lines.length-1)}
 function renderLyrics(p=position,force=false){
  let doc=lyricDoc(),lines=doc.lines||[],idx=lyricPosition(p),now=lines[idx],next=lines[idx+1],word=now?.words?WorshipView.activeIndex(now.words,p):-1;
  let k=selected+"|"+doc.source+"|"+idx+"|"+word+"|"+lines.length;if(!force&&k===lyricRenderKey)return;lyricRenderKey=k;
  $("lyricSource").textContent=doc.source?(doc.timed?doc.source+" · 시간 동기화":doc.source+" · 수동 진행"):"가사 미등록";
  $("lyricCount").textContent=lines.length?(Math.max(0,idx+1)+" / "+lines.length):"";
- if(!lines.length){$("lyricCurrent").innerHTML='<span class="lyric-empty">가사를 등록하면 여기에 표시됩니다.</span>';$("lyricNext").textContent="MIDI·MusicXML 내 가사 또는 LRC 파일을 지원합니다."}
+ if(!lines.length){$("lyricCurrent").innerHTML='<span class="lyric-empty">가사 파일이 등록되지 않았습니다.</span>';$("lyricNext").textContent="아래 가사 등록 버튼으로 파일을 선택하세요."}
  else if(!now){$("lyricCurrent").textContent="전주";$("lyricNext").textContent=next?.text||""}
  else{$("lyricCurrent").innerHTML=now.words?now.words.map((w,i)=>'<span class="'+(i<=word?"sung":"unsung")+'">'+esc(w.text)+'</span>').join(""):esc(now.text);$("lyricNext").textContent=next?.text||""}
- $("lyricPrev").disabled=!lines.length||idx<=0;$("lyricForward").disabled=!lines.length||idx>=lines.length-1;
+ $("lyricAllText").classList.toggle("hide",!lyricAllOpen||!lines.length);if(lyricAllOpen&&lines.length){let src=hymnSource();$("lyricAllText").textContent=src?src.verses.map((v,i)=>(i+1)+"절\n"+v.join("\n")).join("\n\n"):lines.map(x=>x.text).join("\n")}$("lyricPrev").disabled=!lines.length||idx<=0;$("lyricForward").disabled=!lines.length||idx>=lines.length-1;
 }
 function lyricStep(delta){let doc=lyricDoc(),lines=doc.lines||[],i=clamp(lyricPosition(position)+delta,0,lines.length-1);if(!lines.length)return;if(doc.timed){seekTo(lines[i].time)}else{manualLyricIndex=i;renderLyrics(position,true)}}
 function editLyrics(){
@@ -73,7 +73,7 @@ function editLyrics(){
 function saveLyrics(){
  let text=$("lyricText").value.trim();if(!text)return toast("가사를 입력해 주세요.");let timed=WorshipView.parseLRC(text),lines=timed.length?timed:text.split(/\r?\n/).filter(x=>x.trim()).map(text=>({time:null,text:text.trim()}));
  if(timed.length&&text.split(/\r?\n/).filter(x=>x.trim()&&!/^\[(?:ar|al|ti|by|offset):/i.test(x)).some(x=>!/^\[\d+:\d{2}/.test(x)))return toast("시간이 지정되지 않은 줄이 있습니다. 모든 줄에 시간을 넣거나 시간 표시를 제거하세요.");
- prefs.lyrics||={};prefs.lyrics[selected]={lines,timed:!!timed.length,source:"등록 가사"};delete prefs.hymnSyncEnabled?.[selected];hymnDocCache=null;manualLyricIndex=0;save();$("lyricEditor").classList.add("hide");renderLyrics(position,true);toast("가사 저장 완료");
+ prefs.lyrics||={};prefs.lyrics[selected]={lines,timed:!!timed.length,source:"등록 가사"};if(hymnDisplayId()){prefs.hymnSyncEnabled||={};prefs.hymnSyncEnabled[hymnDisplayId()]=false;delete prefs.hymnUseOriginal?.[hymnDisplayId()]}hymnDocCache=null;manualLyricIndex=0;save();$("lyricEditor").classList.add("hide");renderLyrics(position,true);toast("가사 저장 완료");
 }
 function draftLyricTimes(){
  if(!parsed)return toast("반주 파일을 먼저 등록하세요.");let ta=$("lyricText"),lines=ta.value.split(/\r?\n/).map(x=>x.replace(/^\[\d+:\d{2}(?:[.:]\d+)?\]/,"").trim()).filter(Boolean);if(!lines.length)return toast("가사를 입력해 주세요.");
@@ -95,7 +95,7 @@ async function importLyricBatch(files){
 function decodeLyricText(bytes){try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{return new TextDecoder("euc-kr").decode(bytes)}}
 function seekTo(t){if(!parsed)return;let was=playing,cycle=session?.cycle||hymnCycle||1;kill();position=clamp(t,range().start,range().end);refreshControls();if(was)playCycle(position,cycle)}
 function renderScore(p=position,force=false){
- let box=$("scoreDisplay"),file=visuals[selected];if(file){if(scoreURLId!==selected||force&&!scoreURL){if(scoreURL)URL.revokeObjectURL(scoreURL);scoreURL=URL.createObjectURL(file.blob);scoreURLId=selected;box.innerHTML=file.mime==="application/pdf"?'<iframe title="등록 악보 PDF" src="'+scoreURL+'"></iframe>':'<img alt="등록 악보" src="'+scoreURL+'">'}$("scoreCaption").textContent=file.name+" · 원본 악보 (수동 페이지 이동)";$("removeScore").disabled=false;$("scoreChannel").classList.add("hide");return}
+ let box=$("scoreDisplay"),file=visuals[selected]||visuals[hymnDisplayId()];if(file){if(scoreURLId!==selected||force&&!scoreURL){if(scoreURL)URL.revokeObjectURL(scoreURL);scoreURL=URL.createObjectURL(file.blob);scoreURLId=selected;box.innerHTML=file.mime==="application/pdf"?'<iframe title="등록 악보 PDF" src="'+scoreURL+'"></iframe>':'<img alt="등록 악보" src="'+scoreURL+'">'}$("scoreCaption").textContent=file.name+" · 원본 악보 (수동 페이지 이동)";$("removeScore").disabled=file.id!==selected;$("removeScore").title=file.id!==selected?"새찬송가 페이지에서 원본 악보를 관리하세요.":"";$("scoreChannel").classList.add("hide");return}
  if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}
  $("removeScore").disabled=true;$("scoreChannel").classList.toggle("hide",!parsed);if(!parsed){if(!force&&scoreRenderKey==="empty")return;scoreRenderKey="empty";box.innerHTML='<div class="score-empty">반주 파일을 선택하거나 원본 악보를 등록하세요.</div>';$("scoreCaption").textContent="악보 미등록";return}
  let channels=parsed.channels.filter(c=>c.ch!==9);if(!channels.length){box.innerHTML='<div class="score-empty">음높이가 있는 채널이 없습니다.</div>';return}
@@ -113,17 +113,18 @@ function renderScore(p=position,force=false){
 }
 function drawStage(force=false){
  if(!$("lyricCurrent"))return;
- if(lastStageSong!==selected||lastStageParsed!==parsed){if(lastStageSong!==selected){manualLyricIndex=0;$("lyricEditor").classList.add("hide");if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}}lastStageSong=selected;lastStageParsed=parsed;lyricRenderKey=scoreRenderKey="";let ch=parsed?.channels.filter(c=>c.ch!==9)||[];$("scoreChannel").innerHTML=ch.map(c=>'<option value="'+c.ch+'">CH '+(c.ch+1)+' · '+esc(c.name||gmNames[c.program])+'</option>').join("");drawArrangement();force=true}
- $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);drawAuditDetail();
+ if(lastStageSong!==selected||lastStageParsed!==parsed){if(lastStageSong!==selected){manualLyricIndex=0;lyricAllOpen=false;$("lyricAllToggle").textContent="전체 가사";$("lyricEditor").classList.add("hide");if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}}lastStageSong=selected;lastStageParsed=parsed;lyricRenderKey=scoreRenderKey="";let ch=parsed?.channels.filter(c=>c.ch!==9)||[];$("scoreChannel").innerHTML=ch.map(c=>'<option value="'+c.ch+'">CH '+(c.ch+1)+' · '+esc(c.name||gmNames[c.program])+'</option>').join("");drawArrangement();force=true}
+ $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);drawAuditDetail();drawLyricImportGuide();
 }
 function syncStage(p){renderLyrics(p);if(stageMode!=="lyrics")renderScore(p)}
 function setStageMode(mode){stageMode=mode;for(let b of $("stageModes").querySelectorAll("button"))b.classList.toggle("active",b.dataset.stage===mode);$("lyricPane").classList.toggle("hide",mode==="score");$("scorePane").classList.toggle("hide",mode==="lyrics");drawStage(true)}
 function initPresentation(){
+ $("lyricImportNow").onclick=()=>{if(hymnDisplayId())$("hymnAssetsFile").click();else {editLyrics();$("lyricFile").click()}};$("lyricAllToggle").onclick=()=>{lyricAllOpen=!lyricAllOpen;$("lyricAllToggle").textContent=lyricAllOpen?"전체 가사 닫기":"전체 가사";renderLyrics(position,true)};
  $("stageModes").onclick=e=>{let b=e.target.closest("[data-stage]");if(b)setStageMode(b.dataset.stage)};
  $("focusStage").onclick=()=>{stageFocused=!stageFocused;document.body.classList.toggle("stage-focus",stageFocused);$("focusStage").textContent=stageFocused?"집중 보기 종료":"예배 집중 보기";if(stageFocused)$("stagePanel").scrollIntoView({block:"start"})};
  $("lyricEdit").onclick=editLyrics;$("closeLyricEditor").onclick=()=>$("lyricEditor").classList.add("hide");$("saveLyric").onclick=saveLyrics;$("markLyric").onclick=markLyricTime;$("draftLyric").onclick=draftLyricTimes;$("lyricPrev").onclick=()=>lyricStep(-1);$("lyricForward").onclick=()=>lyricStep(1);$("lyricUpload").onclick=()=>$("lyricFile").click();$("lyricFile").onchange=async e=>{let f=e.target.files[0];e.target.value="";if(f){editLyrics();$("lyricText").value=decodeLyricText(new Uint8Array(await f.arrayBuffer()))}};
  $("removeLyric").onclick=async()=>{if(!prefs.lyrics?.[selected])return toast("직접 등록한 가사가 없습니다.");let ok=await dialog('<h2>등록 가사 삭제</h2><p>직접 등록한 가사만 삭제합니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(ok){delete prefs.lyrics[selected];save();$("lyricEditor").classList.add("hide");renderLyrics(position,true)}};
- $("bulkLyric").onclick=()=>$("bulkLyricFile").click();$("bulkLyricFile").onchange=e=>{let fs=[...e.target.files];e.target.value="";importLyricBatch(fs)};
+ $("bulkLyric").onclick=()=>$("bulkLyricFile").click();$("bulkLyricFile").onchange=e=>{let fs=[...e.target.files];e.target.value="";if(page==="hymn")routeImport(fs);else importLyricBatch(fs)};
  $("scoreUpload").onclick=()=>$("scoreFile").click();$("scoreFile").onchange=async e=>{let f=e.target.files[0],id=selected;e.target.value="";if(!f||id==="none")return;if(f.size>30*1024*1024)return toast("악보는 최대 30 MB까지 등록할 수 있습니다.");if(!/^(application\/pdf|image\/(png|jpeg|webp))$/.test(f.type))return toast("PDF·PNG·JPG·WEBP만 등록할 수 있습니다.");try{let v={id,name:f.name,mime:f.type,blob:f};await put("visuals",id,v);visuals[id]=v;if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}drawStage(true);toast("악보 등록 완료")}catch(e){toast(e.message)}};
  $("removeScore").onclick=async()=>{let id=selected;if(!visuals[id])return;let ok=await dialog('<h2>원본 악보 삭제</h2><p>등록한 악보 파일만 삭제합니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(ok){await del("visuals",id);delete visuals[id];drawStage(true)}};
  $("scoreChannel").onchange=()=>renderScore(position,true);
