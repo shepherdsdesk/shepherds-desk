@@ -19,13 +19,32 @@ const ScoreWorkshop=(()=>{
  // Original, generic diatonic harmonization of a user-supplied monophonic line.
  // No song lookup, stored arrangements, or reconstruction of an existing SATB edition.
  const pc=n=>((n%12)+12)%12, major=[0,2,4,5,7,9,11], minor=[0,2,3,5,7,8,10];
- function melody(source){
+ function melody(source,policy="auto"){
   const ns=[...source.notes].sort((a,b)=>a.start-b.start||b.key-a.key);
-  if(!ns.length||ns.some(n=>n.ch===9||!Number.isInteger(n.key)||n.key<0||n.key>127||!Number.isFinite(n.start)||!Number.isFinite(n.end)||n.end<=n.start))throw Error("음높이와 길이가 있는 단선율 악보를 선택하세요.");
-  // MIDI sustain can cause genuine overlaps; do not discard notes to force a melody.
-  if(ns.some((n,i)=>i&&n.start<ns[i-1].end-0.002))throw Error("동시에 울리는 음이 있습니다. 단선율 자동 편곡에는 한 성부 악보가 필요합니다. 기존 4성부 분리를 선택해 보세요.");
-  if(ns.some(n=>n.key<12))throw Error("멜로디 음역이 너무 낮습니다. 원본 악보의 옥타브를 확인해 주세요.");
-  return ns;
+  if(!ns.length||ns.some(n=>n.ch===9||!Number.isInteger(n.key)||n.key<0||n.key>127||!Number.isFinite(n.start)||n.start<0||!Number.isFinite(n.end)||n.end<=n.start))throw Error("음높이와 길이가 있는 멜로디 악보를 선택하세요.");
+  if(policy==="strict"){
+   if(ns.some((n,i)=>i&&n.start<ns[i-1].end-0.002))throw Error("원본에 겹치는 음표가 있습니다. 멜로디 정리 방식을 ‘자동’으로 선택해 주세요.");
+   return {notes:ns,shortened:0,omitted:0};
+  }
+  // Extract an onset-based melody candidate from the supplied notes only.
+  // Near-simultaneous attacked chord notes use the highest pitch. Legato overlaps
+  // are shortened at the next onset; original source notes are never changed.
+  const selected=[];let omitted=0,shortened=0;
+  for(let i=0;i<ns.length;){
+   const first=ns[i++],group=[first],window=Math.min(.025,Math.max(.002,(first.end-first.start)*.15));
+   while(i<ns.length&&ns[i].start-first.start<=window&&ns[i].start<first.end-.002)group.push(ns[i++]);
+   group.sort((a,b)=>b.key-a.key||a.start-b.start||b.end-a.end);
+   let n={...group[0]};omitted+=group.length-1;
+   const last=selected.at(-1);
+   if(last&&last.end>n.start){
+    if(last.end-n.start>.002)shortened++;
+    if(n.start<=last.start){omitted++;selected.pop()}
+    else last.end=n.start;
+   }
+   selected.push(n);
+  }
+  if(!selected.length)throw Error("멜로디 음표를 찾지 못했습니다.");
+  return {notes:selected,shortened,omitted};
  }
  function inferKey(ns){
   let best=null;
@@ -37,8 +56,8 @@ const ScoreWorkshop=(()=>{
   }
   return best;
  }
- function harmonize(source,programs=combos.choir,selection="auto"){
-  const ns=melody(source);if(ns.length>10000)throw Error("자동 화성 편곡은 10,000개 이하 단선율 음표를 지원합니다.");const match=/^(\d{1,2}):(major|minor)$/.exec(selection);
+ function harmonize(source,programs=combos.choir,selection="auto",policy="auto"){
+  const prep=melody(source,policy),ns=prep.notes;if(ns.length>10000)throw Error("자동 화성 편곡은 10,000개 이하 단선율 음표를 지원합니다.");const match=/^(\d{1,2}):(major|minor)$/.exec(selection);
   let key=match&&+match[1]<12?{root:+match[1],mode:match[2]}:source.scoreKey||inferKey(ns);
   const scale=key.mode==="minor"?minor:major;
   const chords=Array.from({length:7},(_,degree)=>{
@@ -71,7 +90,7 @@ const ScoreWorkshop=(()=>{
      if(!found||cost<found.cost)found={v,cost,degree:c.degree};
     }}
    }
-   if(!found)throw Error("현재 음역에서 4성부 화음을 배치하지 못했습니다. 원본 음역 또는 조성을 확인하세요.");
+   if(!found)throw Error((i+1)+"번째 멜로디 음표 (MIDI "+s+")에서 4성부 화음을 배치하지 못했습니다. 원본 음역 또는 조성을 확인하세요.");
    // Preserve the exact input melody; write only original new supporting voices.
    for(let ch=0;ch<4;ch++){
     let start=n.start,end=n.end,key=found.v[ch],note={...n,start,end,key,ch,voice:"satb:"+["S","A","T","B"][ch],program:programs[ch],bank:0};
@@ -80,7 +99,7 @@ const ScoreWorkshop=(()=>{
    }
    previous=found.v;prevDegree=found.degree;
   }
-  return {...source,notes:voices.flat().sort((a,b)=>a.start-b.start||a.ch-b.ch),channels:labels.map((name,ch)=>({ch,name,program:programs[ch],bank:0})),harmonyKey:key,generatedHarmony:true,method:"자동 4부 화성 편곡 · "+names[key.root]+(key.mode==="minor"?" 단조":" 장조")+" · 원본 멜로디 유지"+(chromatic?" · 반음계 음표 "+chromatic+"개는 비화성음으로 처리":"")+" · 화성 검토 권장"};
+  return {...source,notes:voices.flat().sort((a,b)=>a.start-b.start||a.ch-b.ch),channels:labels.map((name,ch)=>({ch,name,program:programs[ch],bank:0})),harmonyKey:key,generatedHarmony:true,melodyPrep:{shortened:prep.shortened,omitted:prep.omitted,original:source.notes.length,selected:ns.length},method:"자동 4부 화성 편곡 · "+names[key.root]+(key.mode==="minor"?" 단조":" 장조")+(prep.shortened||prep.omitted?" · 멜로디 후보 "+ns.length+"음 · 겹침 정리 "+prep.shortened+"개 · 동시음 제외 "+prep.omitted+"개":" · 원본 멜로디 유지")+(chromatic?" · 반음계 음표 "+chromatic+"개는 비화성음으로 처리":"")+" · 화성 검토 권장"};
  }
  function fourXML(source,title,meter="auto"){
   // Fixed-tempo notation grid; 24 divisions captures standard and triplet values.
@@ -160,7 +179,7 @@ async function workshopPreview(){
 }
 function scoreWorkshopDraw(){
  workshopStopPreview();
- const src=scoreInput,mode=$("workshopMode").value,busy=workshopBusy();scoreResult=null;scoreChords=[];$("workshopWarning").textContent="";
+ const src=scoreInput,mode=$("workshopMode").value,busy=workshopBusy();let resultError="";scoreResult=null;scoreChords=[];$("workshopWarning").textContent="";
  $("workshopDropTitle").textContent=workshopInputLabel||"악보 파일을 선택하세요";
  $("workshopFileLabel").textContent=workshopInputLabel?"PDF, 사진, MusicXML, MXL, MIDI · 다른 파일로 교체 가능":"PDF, 사진, MusicXML, MXL, MIDI · 최대 30MB";
  $("workshopPick").textContent=workshopInputLabel?"파일 변경":"파일 선택";$("workshopPick").disabled=busy;$("workshopFile").disabled=busy;$("workshopClose").disabled=busy;
@@ -168,14 +187,18 @@ function scoreWorkshopDraw(){
  $("workshopParts").classList.toggle("hide",mode==="original");$("workshopHarmony").classList.toggle("hide",mode!=="harmonize");
  if(src){
   $("workshopResultName").textContent=scoreInputName;$("workshopResultStats").textContent=src.channels.length+"개 악기 채널 · "+fmt(src.duration)+" · "+src.notes.length+"개 음표";
-  try{let programs=[...$("workshopParts").querySelectorAll("select[data-part]")].map(e=>+e.value);scoreResult=mode==="harmonize"?ScoreWorkshop.harmonize(src,programs,$("workshopHarmonyKey").value):mode==="four"?ScoreWorkshop.four(src,programs):src;
+  try{let programs=[...$("workshopParts").querySelectorAll("select[data-part]")].map(e=>+e.value);scoreResult=mode==="harmonize"?ScoreWorkshop.harmonize(src,programs,$("workshopHarmonyKey").value,$("workshopHarmonyPolicy").value):mode==="four"?ScoreWorkshop.four(src,programs):src;
    $("workshopWarning").textContent=[scoreResult.method,...(src.warnings||[])].filter(Boolean).join(" · ");
-  }catch(e){$("workshopWarning").textContent=e.message}
+  }catch(e){resultError=e.message||"편곡할 수 없습니다.";$("workshopWarning").textContent=resultError}
   if($("workshopAdvanced").open)try{scoreChords=ScoreWorkshop.chordChart(scoreResult||src)}catch{}
  }
  $("workshopMode").disabled=busy;
+ $("workshopResultState").textContent=resultError?"편곡 실패 · "+resultError:scoreResult?.generatedHarmony?"4성부 편곡 완료 · "+scoreResult.notes.length+"개 음표"+(scoreResult.melodyPrep.shortened||scoreResult.melodyPrep.omitted?" · 멜로디 정리 결과를 미리 들어 확인하세요.":" · 미리 듣거나 저장할 수 있습니다."): "";
+ $("workshopResultState").classList.toggle("hide",!$("workshopResultState").textContent);
+ $("workshopResultState").classList.toggle("error",!!resultError);
+
  let canSave=!!scoreResult&&!busy, needsReview=!!scoreResult?.generatedHarmony||reviewRequired&&!reviewApproved;
- $("workshopSaveHint").textContent=needsReview?"검토 전 반주로 저장할 수 있습니다. 예배 사용 전 원본과 비교해 주세요.":"MIDI·악보 목록에 새 곡으로 저장합니다. 기존 반주는 그대로 유지됩니다.";
+ $("workshopSaveHint").textContent=resultError?"저장할 결과 없음: "+resultError:needsReview?"검토 전 반주로 저장할 수 있습니다. 예배 사용 전 원본과 비교해 주세요.":"MIDI·악보 목록에 새 곡으로 저장합니다. 기존 반주는 그대로 유지됩니다.";
  $("workshopRegister").textContent=needsReview?"검토 전 저장":"곡 목록에 저장";$("workshopFourXML").classList.toggle("hide",mode!=="harmonize");$("workshopFourXML").disabled=!canSave||!scoreResult?.generatedHarmony;
  $("workshopDownload").disabled=!canSave;$("workshopRegister").disabled=!canSave;$("workshopPlay").disabled=!canSave;$("workshopPreview").disabled=!scoreResult||busy;$("workshopChordDownload").disabled=!scoreChords.length||!reviewCanExport()||busy;
  $("workshopChords").innerHTML=scoreChords.length?scoreChords.slice(0,80).map(x=>'<div><small>'+fmt(x.start)+'–'+fmt(x.end)+'</small><b>'+esc(x.chord)+'</b></div>').join("")+(scoreChords.length>80?'<p class="muted">전체 '+scoreChords.length+'개 구간은 CSV 파일에서 확인하세요.</p>':""):'<p class="muted">분석할 음표가 없습니다.</p>';
@@ -193,7 +216,7 @@ async function scoreWorkshopRead(file,fromOMR=false){
  }catch(e){workshopNotice(e.message,true);$("workshopWarning").textContent=e.message;return false}
 }
 function workshopResetOptions(){
- $("workshopMode").value="original";$("workshopHarmonyKey").value="auto";$("workshopHarmonyMeter").value="auto";$("workshopAdvanced").open=false;$("scoreReview").open=false;
+ $("workshopMode").value="original";$("workshopHarmonyKey").value="auto";$("workshopHarmonyMeter").value="auto";$("workshopHarmonyPolicy").value="auto";$("workshopAdvanced").open=false;$("scoreReview").open=false;
 }
 function scoreWorkshopOpen(useCurrent){
  if(workshopBusy())return;workshopStopPreview();omrReset();workshopResetOptions();scoreInputName=useCurrent?title(selected):"";workshopInputLabel=useCurrent&&parsed?(current()?.filename||scoreInputName):"";reviewLoad(useCurrent?parsed:null,false);
@@ -216,7 +239,7 @@ function initScoreWorkshop(){
  $("workshopParts").innerHTML='<label>악기 조합<select id="workshopCombo"><option value="strings">현악 4중주</option><option value="choir">성가대</option><option value="organ">교회 오르간</option><option value="woodwind">목관 4중주</option><option value="mixed">혼합 앙상블</option></select></label>'+ScoreWorkshop.labels.map((name,i)=>'<label>'+name+'<select data-part="'+i+'">'+gmNames.map((g,p)=>'<option value="'+p+'"'+(p===ScoreWorkshop.combos.strings[i]?' selected':'')+'>'+esc(g)+'</option>').join("")+'</select></label>').join("");
  $("workshopCombo").onchange=e=>{[...$("workshopParts").querySelectorAll("[data-part]")].forEach((x,i)=>x.value=ScoreWorkshop.combos[e.target.value][i]);scoreWorkshopDraw()};
  $("workshopParts").querySelectorAll("[data-part]").forEach(e=>e.onchange=scoreWorkshopDraw);$("workshopMode").onchange=scoreWorkshopDraw;
- $("workshopHarmonyKey").onchange=scoreWorkshopDraw;
+ $("workshopHarmonyKey").onchange=scoreWorkshopDraw;$("workshopHarmonyPolicy").onchange=scoreWorkshopDraw;
  $("workshopHarmonyMeter").onchange=scoreWorkshopDraw;
  const keyNames=["C","C♯/D♭","D","E♭","E","F","F♯/G♭","G","A♭","A","B♭","B"];
  $("workshopHarmonyKey").innerHTML='<option value="auto">자동 (원본 조성 우선)</option>'+["major","minor"].flatMap(mode=>keyNames.map((name,root)=>'<option value="'+root+':'+mode+'">'+name+(mode==="major"?" 장조":" 단조")+'</option>')).join("");

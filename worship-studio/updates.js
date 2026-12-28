@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.9",date:"2026-12-28",title:"4부 편곡 멜로디 정리",changes:["겹치는 음표 자동 정리 및 동시음 중 높은 음 선택","원본 단선율 유지 모드 선택","편곡 성공·오류 메시지와 저장 상태 표시"]},
  {version:"3.0.8",date:"2026-12-28",title:"단선율 자동 4부 편곡",changes:["원본 멜로디 유지 및 새 알토·테너·베이스 화성 생성","자동·수동 조성 선택 및 악기 조합","4성부 MIDI와 MusicXML 악보 다운로드"]},
  {version:"3.0.7",date:"2026-12-28",title:"변환 악보 저장 개선",changes:["검토 전 반주 저장 허용 및 표시","MIDI 다운로드 버튼을 저장 영역에 배치","저장과 재생 처리 분리"]},
  {version:"3.0.6",date:"2026-12-28",title:"Mac 연결 도구 버전 확인",changes:["변환 전 구버전 차단","연결 성공과 인식 실패 구분","최신 연결 도구 다운로드 안내"]},

@@ -1,6 +1,6 @@
 "use strict";
 // Change VERSION and version.json together in each atomic GitHub release.
-const VERSION="3.0.8", CACHE="worship-studio-"+VERSION;
+const VERSION="3.0.9", CACHE="worship-studio-"+VERSION;
 const FILES=["index.html","engine.js","zip.js","orchestra.js","hymn-map.js","free-gm.js","worship.js","karaoke.js","presentation.js","hymn-audit.js","hymn-sync.js","external-midi.js","score-workshop.js","score-review.js","ui-layout.js","ui-layout.css","display.html","display.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","modern-worship-192.png","modern-worship-512.png","modern-worship-maskable.png","modern-worship-apple.png","version.json","tools/Worship-Score-Connector.zip"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
