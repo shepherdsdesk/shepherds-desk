@@ -74,7 +74,7 @@ const extra = p => { if (!p) return []; const out = [];
   if (!pr.length && p.prayer) pr.push(cut(p.prayer, 60)); if (pr.length) out.push('기도: ' + pr.join(' / ')); return out; };
 const merge = list => { const m = new Map(); for (const x of list) { if (!m.has(x.who)) m.set(x.who, { who: x.who, p: x.p, why: [] }); m.get(x.who).why.push(x.why); } return [...m.values()].map(x => ({ who: x.who, why: x.why.join(' · '), more: extra(x.p) })); };
 for (const L of [birth, nc, care]) L.splice(0, L.length, ...merge(L));
-const subject = `[목자의 책상] ${today.slice(5).replace('-', '월 ')}일 · 생일 ${birth.length} · 새가족 ${nc.length} · 돌봄 ${care.length}`;
+const subject = `[목양수첩] ${today.slice(5).replace('-', '월 ')}일 · 생일 ${birth.length} · 새가족 ${nc.length} · 돌봄 ${care.length}`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const block = (title, list, empty) => `<tr><td style="padding:18px 0 6px;font-weight:700;font-size:15px;color:#3e5c46">${title} <span style="color:#9a958a;font-weight:400">${list.length}</span></td></tr>` +
   (list.length ? list.map(x => `<tr><td style="padding:7px 0;border-top:1px solid #ece6da"><b style="color:#2a2925">${esc(x.who)}</b><br><span style="color:#6b675e;font-size:13px">${esc(x.why)}</span>${(x.more || []).map(m => `<br><span style="color:#8a7a52;font-size:12.5px">${esc(m)}</span>`).join('')}</td></tr>`).join('') : `<tr><td style="padding:6px 0;color:#9a958a;font-size:13px">${empty}</td></tr>`);
@@ -88,7 +88,7 @@ ${block('돌봄', care, '오늘 확인할 돌봄이 없습니다.')}
 ${events.length ? block('오늘 일정', events, '') : ''}
 ${todos.length ? block('할 일', todos, '') : ''}
 ${soonBirth.length ? block('다가오는 생일 (7일 안)', soonBirth, '') : ''}
-<tr><td style="padding-top:22px;color:#9a958a;font-size:12px">${esc([church, "Shepherd's Desk 아침 요약"].filter(Boolean).join(' · '))} · 이 메일은 매일 자동으로 옵니다</td></tr>
+<tr><td style="padding-top:22px;color:#9a958a;font-size:12px">${esc([church, "목양수첩 아침 요약"].filter(Boolean).join(' · '))} · 이 메일은 매일 자동으로 옵니다</td></tr>
 </table></div>`;
 const text = [subject, '', '[생일]', ...birth.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`), '', '[새가족]', ...nc.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`), '', '[돌봄]', ...care.map(x => `- ${x.who}: ${x.why}${(x.more||[]).map(m => '\n    ' + m).join('')}`)].join('\n');
 

@@ -337,7 +337,7 @@ window.SD_WEB = true;
       W.state = Core.migrate(JSON.parse(await f.text())); W.base = null; W.dirty = true; emit('state', W.state); schedule(100); return true;
     },
     openDataFolder: async () => window.toast && toast('데이터는 구글 드라이브의 Shepherd\'s Desk 폴더에 있습니다'),
-    mail: async () => { location.href = 'mailto:' + (window.SD_FEEDBACK || '') + '?subject=' + encodeURIComponent("Shepherd's Desk 의견"); },
+    mail: async () => { location.href = 'mailto:' + (window.SD_FEEDBACK || '') + '?subject=' + encodeURIComponent("목양수첩 의견"); },
     version: async () => (window.SD_VERSION || 'web'),
     external: async () => W.ext,
     syncExternal: async () => syncExternal(),
@@ -3371,7 +3371,7 @@ async function drawSync() {
 }
 async function aboutHtml(el) {
   const v = await sd.version();
-  el.innerHTML = `<b>Shepherd's Desk</b> 버전 ${esc(v)}<br>목자의 책상 — 심방·메모·일정·사역을 한곳에서<br>만든 사람 이세진 목사
+  el.innerHTML = `<b>목양수첩</b> 버전 ${esc(v)}<br>Mokyang Note — 심방·메모·일정·사역을 한곳에서<br>만든 사람 이세진 목사
     <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="small" id="abHome">홈페이지</button><button class="small" id="abHelp">설치 도움말</button><button class="small" id="mailBtn">의견 보내기</button><button class="small primary" id="abUpd">새 버전 확인</button></div>
     <div class="faint" style="font-size:12.5px;margin-top:6px">홈페이지 ${esc(SD_HOME)} · 의견 ${esc(window.SD_FEEDBACK || '')}</div>`;
   $('#mailBtn', el).onclick = () => sd.mail();
@@ -3905,7 +3905,7 @@ window.__sdParts = (window.__sdParts || []).concat('App');
     const c = get(); if (!c.hash || locked) return;
     locked = true; typed = ''; fails = 0;
     const el = document.createElement('div'); el.id = 'sdLock';
-    el.innerHTML = `<div class="lk-box"><div class="lk-logo">${typeof ico === 'function' ? '' : ''}Shepherd's Desk</div><h2>잠겨 있습니다</h2><p class="lk-sub">PIN ${c.len}자리를 눌러 주세요</p>
+    el.innerHTML = `<div class="lk-box"><div class="lk-logo">${typeof ico === 'function' ? '' : ''}목양수첩</div><h2>잠겨 있습니다</h2><p class="lk-sub">PIN ${c.len}자리를 눌러 주세요</p>
       <div class="lk-dots">${Array.from({ length: c.len }, () => '<i></i>').join('')}</div><p class="lk-err" aria-live="polite"></p>
       <div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}">${k}</button>`).join('')}</div>
       <button class="lk-forgot" id="lkForgot">PIN을 잊으셨나요?</button></div>`;

@@ -103,7 +103,7 @@
         <button type="button" data-mode="local" class="${mode === 'local' ? 'on' : ''}" style="text-align:left;padding:14px;border-radius:12px"><b>이 맥에만 저장</b><br><span class="muted" style="font-size:13px">로그인 없이 바로 씁니다. 예전 맥 앱 자료가 그대로 이어집니다.</span></button>
         <button type="button" data-mode="cloud" class="${mode === 'cloud' ? 'on' : ''}" style="text-align:left;padding:14px;border-radius:12px"><b>휴대폰과 함께 (Supabase)</b><br><span class="muted" style="font-size:13px">맥·휴대폰·웹이 같은 자료를 봅니다. 로그인이 필요합니다.</span></button>
       </div>` : '';
-    box.innerHTML = `<h1 style="margin:0 0 6px">${local ? '자료 저장 방식' : '목자의 책상 연결'}</h1>
+    box.innerHTML = `<h1 style="margin:0 0 6px">${local ? '자료 저장 방식' : '목양수첩 연결'}</h1>
       <p class="muted" style="margin:0 0 8px">${local ? (mode === 'local' ? '지금은 <b>이 맥에만</b> 저장하고 있습니다.' : `지금은 <b>Supabase</b>${signed ? `(${esc(sess.email)})` : ''}에 저장하고 있습니다.`) : `4.0부터 자료는 Supabase에 저장됩니다. ${signed ? `지금 <b>${esc(sess.email)}</b>(으)로 연결되어 있습니다.` : '처음 한 번만 로그인하면 이 기기에서 계속 이어집니다.'}`}</p>
       ${modeBox}<div id="cCloud" ${local && mode === 'local' ? 'hidden' : ''}>
       ${conn.fixed ? '' : field('cUrl', 'Supabase 주소', 'url', conn.url || '', 'https://abcd1234.supabase.co') + field('cAnon', '공개 키 (anon / publishable)', 'password', conn.anon || '', 'eyJ… 또는 sb_publishable_…')}

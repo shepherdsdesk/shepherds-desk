@@ -1,6 +1,6 @@
 {
-  "name": "Shepherd's Desk 목자의 책상",
-  "short_name": "목자의 책상",
+  "name": "목양수첩 Mokyang Note",
+  "short_name": "목양수첩",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

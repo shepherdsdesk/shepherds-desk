@@ -23,7 +23,7 @@ if not user or not pw:
 
 msg = EmailMessage()
 msg['Subject'] = data['subject']
-msg['From'] = f"목자의 책상 <{user}>"
+msg['From'] = f"목양수첩 <{user}>"
 msg['To'] = to
 msg.set_content(data['text'])
 msg.add_alternative(data['html'], subtype='html')
