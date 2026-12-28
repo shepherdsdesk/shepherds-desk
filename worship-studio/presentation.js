@@ -54,7 +54,7 @@ async function saveLayerPreset(){
  if(!draftLayers.every(validBankLayer)||!draftLayers.some(l=>l.volume>0))return toast("악기와 볼륨을 확인해 주세요.");
  let p={id:edit||uid(),name,layers:draftLayers.map(l=>({...l}))};prefs.userArrangements||=[];let n=prefs.userArrangements.findIndex(x=>x.id===edit);if(n>=0)prefs.userArrangements[n]=p;else prefs.userArrangements.push(p);save();$("layerEditor").classList.add("hide");drawArrangement();if(parsed)await applyArrangement(p);else toast("사용자 조합 저장 완료");
 }
-function lyricDoc(){let l=prefs.lyrics?.[selected]||(!prefs.lyrics?.[selected]&&linkedOld(selected)?prefs.lyrics?.["a"+linkedOld(selected)]:null);if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
+function lyricDoc(){let audit=hymnAuditDoc();if(audit)return audit;let l=prefs.lyrics?.[selected]||(!prefs.lyrics?.[selected]&&linkedOld(selected)?prefs.lyrics?.["a"+linkedOld(selected)]:null);if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
 function lyricPosition(p){let doc=lyricDoc(),lines=doc.lines||[];return doc.timed?WorshipView.activeIndex(lines,p):Math.min(manualLyricIndex,lines.length-1)}
 function renderLyrics(p=position,force=false){
  let doc=lyricDoc(),lines=doc.lines||[],idx=lyricPosition(p),now=lines[idx],next=lines[idx+1],word=now?.words?WorshipView.activeIndex(now.words,p):-1;
@@ -73,7 +73,7 @@ function editLyrics(){
 function saveLyrics(){
  let text=$("lyricText").value.trim();if(!text)return toast("가사를 입력해 주세요.");let timed=WorshipView.parseLRC(text),lines=timed.length?timed:text.split(/\r?\n/).filter(x=>x.trim()).map(text=>({time:null,text:text.trim()}));
  if(timed.length&&text.split(/\r?\n/).filter(x=>x.trim()&&!/^\[(?:ar|al|ti|by|offset):/i.test(x)).some(x=>!/^\[\d+:\d{2}/.test(x)))return toast("시간이 지정되지 않은 줄이 있습니다. 모든 줄에 시간을 넣거나 시간 표시를 제거하세요.");
- prefs.lyrics||={};prefs.lyrics[selected]={lines,timed:!!timed.length,source:"등록 가사"};manualLyricIndex=0;save();$("lyricEditor").classList.add("hide");renderLyrics(position,true);toast("가사 저장 완료");
+ prefs.lyrics||={};prefs.lyrics[selected]={lines,timed:!!timed.length,source:"등록 가사"};delete prefs.hymnSyncEnabled?.[selected];hymnDocCache=null;manualLyricIndex=0;save();$("lyricEditor").classList.add("hide");renderLyrics(position,true);toast("가사 저장 완료");
 }
 function draftLyricTimes(){
  if(!parsed)return toast("반주 파일을 먼저 등록하세요.");let ta=$("lyricText"),lines=ta.value.split(/\r?\n/).map(x=>x.replace(/^\[\d+:\d{2}(?:[.:]\d+)?\]/,"").trim()).filter(Boolean);if(!lines.length)return toast("가사를 입력해 주세요.");
@@ -93,7 +93,7 @@ async function importLyricBatch(files){
  }catch(e){toast("가사 등록 실패: "+e.message)}finally{updateWork--}
 }
 function decodeLyricText(bytes){try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{return new TextDecoder("euc-kr").decode(bytes)}}
-function seekTo(t){if(!parsed)return;let was=playing,cycle=session?.cycle||1;kill();position=clamp(t,range().start,range().end);refreshControls();if(was)playCycle(position,cycle)}
+function seekTo(t){if(!parsed)return;let was=playing,cycle=session?.cycle||hymnCycle||1;kill();position=clamp(t,range().start,range().end);refreshControls();if(was)playCycle(position,cycle)}
 function renderScore(p=position,force=false){
  let box=$("scoreDisplay"),file=visuals[selected];if(file){if(scoreURLId!==selected||force&&!scoreURL){if(scoreURL)URL.revokeObjectURL(scoreURL);scoreURL=URL.createObjectURL(file.blob);scoreURLId=selected;box.innerHTML=file.mime==="application/pdf"?'<iframe title="등록 악보 PDF" src="'+scoreURL+'"></iframe>':'<img alt="등록 악보" src="'+scoreURL+'">'}$("scoreCaption").textContent=file.name+" · 원본 악보 (수동 페이지 이동)";$("removeScore").disabled=false;$("scoreChannel").classList.add("hide");return}
  if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}
@@ -114,7 +114,7 @@ function renderScore(p=position,force=false){
 function drawStage(force=false){
  if(!$("lyricCurrent"))return;
  if(lastStageSong!==selected||lastStageParsed!==parsed){if(lastStageSong!==selected){manualLyricIndex=0;$("lyricEditor").classList.add("hide");if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}}lastStageSong=selected;lastStageParsed=parsed;lyricRenderKey=scoreRenderKey="";let ch=parsed?.channels.filter(c=>c.ch!==9)||[];$("scoreChannel").innerHTML=ch.map(c=>'<option value="'+c.ch+'">CH '+(c.ch+1)+' · '+esc(c.name||gmNames[c.program])+'</option>').join("");drawArrangement();force=true}
- $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);
+ $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);drawAuditDetail();
 }
 function syncStage(p){renderLyrics(p);if(stageMode!=="lyrics")renderScore(p)}
 function setStageMode(mode){stageMode=mode;for(let b of $("stageModes").querySelectorAll("button"))b.classList.toggle("active",b.dataset.stage===mode);$("lyricPane").classList.toggle("hide",mode==="score");$("scorePane").classList.toggle("hide",mode==="lyrics");drawStage(true)}

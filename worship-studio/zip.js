@@ -14,7 +14,7 @@ function entries(buffer,kind="songs"){
   let flags=v.getUint16(pos+8,true),method=v.getUint16(pos+10,true),crc=v.getUint32(pos+16,true),compressed=v.getUint32(pos+20,true),length=v.getUint32(pos+24,true),nl=v.getUint16(pos+28,true),extra=v.getUint16(pos+30,true),comment=v.getUint16(pos+32,true),offset=v.getUint32(pos+42,true),next=pos+46+nl+extra+comment;
   if(next>limit)throw Error("손상된 ZIP 항목입니다.");
   let name=new TextDecoder().decode(bytes.subarray(pos+46,pos+46+nl)).replace(/\\/g,"/");pos=next;
-  if(!name.startsWith("__MACOSX/")&&!name.split("/").some(x=>x===".."||x.startsWith("._"))&&(kind==="fonts"?/\.(sf2|dat)$/i.test(name):kind==="lyrics"?/\.(lrc|txt)$/i.test(name):/\.(mid|midi|xml|musicxml)$/i.test(name)))out.push({name,flags,method,crc,compressed,length,offset});
+  if(!name.startsWith("__MACOSX/")&&!name.split("/").some(x=>x===".."||x.startsWith("._"))&&(kind==="fonts"?/\.(sf2|dat)$/i.test(name):kind==="lyrics"?/\.(lrc|txt)$/i.test(name):kind==="scores"?/\.(jpg|jpeg|png|webp|pdf)$/i.test(name):/\.(mid|midi|xml|musicxml)$/i.test(name)))out.push({name,flags,method,crc,compressed,length,offset});
  }
  return out;
 }
@@ -36,7 +36,7 @@ async function read(buffer,e,max=MAX){
  if(data.length!==e.length||crc32(data)!==e.crc)throw Error("ZIP 무결성 검사 실패");
  return data;
 }
-function classify(e){let leaf=e.name.split("/").pop(),m=leaf.match(/^c-(\d+)-(all|alto|bass|soprano|tenor)\.midi?$/i);if(m)return {number:+m[1],rank:m[2].toLowerCase()==="all"?0:9,part:m[2].toLowerCase()!=="all"};m=leaf.match(/^HYMN-(\d+)\.midi?$/i);if(m)return{number:+m[1],rank:1};m=leaf.match(/^(?:새찬송가\s*)?0*(\d{1,3})(?:장(?:[\s._-].*)?|[\s_-].*)?\.(?:mid|midi|xml|musicxml)$/i);return m?{number:+m[1],rank:2}:null}
+function classify(e){let leaf=e.name.split("/").pop(),m=leaf.match(/^c-(\d+)-(all|alto|bass|soprano|sophrano|tenor)\.midi?$/i);if(m)return {number:+m[1],rank:m[2].toLowerCase()==="all"?0:9,part:m[2].toLowerCase()!=="all"};m=leaf.match(/^HYMN-(\d+)\.midi?$/i);if(m)return{number:+m[1],rank:1};m=leaf.match(/^(?:새찬송가\s*)?0*(\d{1,3})(?:장(?:[\s._-].*)?|[\s_-].*)?\.(?:mid|midi|xml|musicxml)$/i);return m?{number:+m[1],rank:2}:null}
 function plan(list,mode){if(mode==="general")return list.map(e=>({entry:e,number:null}));let map=new Map();for(let e of list){let c=classify(e);if(!c||c.part||c.number<1||c.number>(mode==="new"?645:999))continue;let old=map.get(c.number);if(!old||c.rank<old.rank)map.set(c.number,{entry:e,number:c.number,rank:c.rank})}return [...map.values()].sort((a,b)=>a.number-b.number)}
 return {entries,read,plan,classify};
 })();

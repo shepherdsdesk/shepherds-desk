@@ -1,0 +1,40 @@
+"use strict";
+const AuditLabels={A:"1절 검증",B:"싱크 후보",C:"검토 필요",D:"반주 미확보"};
+let auditFilter="",hymnCycle=1,activeSourceHash=null,hymnAssetBusy=false,hymnDocCache=null;
+const auditFor=id=>/^h\d+$/.test(id)?HymnAudit[+id.slice(1)]:null;
+const sha256=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+const hymnSyllables=s=>(s.match(/[가-힣]/g)||[]).length;
+function parseHymnText(text){
+ let verses=[],current=[],chorus=[],inChorus=false;
+ for(let raw of text.split(/\r?\n/)){let line=raw.trim();if(!line)continue;let m=line.match(/^\(\s*(\d+)\s*\)\s*/);if(m){if(current.length)verses.push(current);current=[];inChorus=false;line=line.slice(m[0].length).trim()}let ch=line.match(/^\(?\s*후렴\s*\)?\s*[:：]?\s*/);if(ch){inChorus=true;line=line.slice(ch[0].length).trim()}if(line)(inChorus?chorus:current).push(line)}if(current.length)verses.push(current);return verses.map(v=>[...v,...chorus]);
+}
+function hymnSource(id=selected){return prefs.hymnSources?.[id]||null}
+function hymnSyncUsable(id=selected){let a=auditFor(id),s=hymnSource(id);return !!(a&&a.mid&&s&&s.hash===a.txt&&activeSourceHash===a.mid&&parsed&&id===selected)}
+function hymnSyncOn(id=selected){return !!prefs.hymnSyncEnabled?.[id]&&hymnSyncUsable(id)}
+function buildHymnDoc(a,source,notes,cycle,enabled){
+ const verses=source.verses,verse=Math.min(Math.max(1,cycle),verses.length),texts=verses[verse-1]||[],first=verses[0]||[],counts=texts.map(hymnSyllables),firstCounts=first.map(hymnSyllables);
+ let timed=enabled&&cycle<=verses.length&&counts.length===firstCounts.length&&counts.every((n,i)=>n===firstCounts[i]&&n>0)&&counts.reduce((x,y)=>x+y,0)===a.n&&notes.length===a.n;
+ let idx=0;let lines=texts.map((text,i)=>{let time=timed?notes[idx].start:null;idx+=counts[i];return {text,time}});
+ let label=verse+"절 · "+(cycle>verses.length?"등록 절 범위 초과 · 수동":timed?(a.s==="A"&&verse===1?"구절 싱크 검증":"자동 싱크 초안"):(enabled?"음절 구조 검토 필요":"등록 가사"));return {lines,source:label,timed,verse};
+}
+function hymnAuditDoc(){let a=auditFor(selected),src=hymnSource();if(!a||!src||!src.verses.length)return null;let enable=hymnSyncOn(),cycle=hymnCycle||1;if(!enable&&(prefs.lyrics?.[selected]||(linkedOld(selected)&&prefs.lyrics?.["a"+linkedOld(selected)])))return null;
+ if(hymnDocCache&&hymnDocCache.id===selected&&hymnDocCache.src===src&&hymnDocCache.parsed===parsed&&hymnDocCache.cycle===cycle&&hymnDocCache.enabled===enable)return hymnDocCache.doc;
+ let notes=enable?parsed.notes.filter(n=>n.ch===a.ch).sort((x,y)=>x.start-y.start):[];let doc=buildHymnDoc(a,src,notes,cycle,enable);hymnDocCache={id:selected,src,parsed,cycle,enabled:enable,doc};return doc;
+}
+function auditBadge(a){return a?'<span class="audit-badge audit-'+a.s+'">'+AuditLabels[a.s]+'</span>':""}
+function hymnRepeatLimit(){let doc=hymnAuditDoc(),src=hymnSource();return doc&&src?Math.min(prefs.repeat,src.verses.length):prefs.repeat;}
+function drawAuditFilters(){let box=$("auditFilters");if(!box)return;box.classList.toggle("hide",page!=="hymn");$("hymnAssetsImport").classList.toggle("hide",page!=="hymn");$("hymnAssetsProgress").classList.toggle("hide",page!=="hymn");if(page!=="hymn")return;box.innerHTML=Object.keys(AuditLabels).map(k=>'<button type="button" data-audit="'+k+'" class="'+(auditFilter===k?"active":"")+'" aria-pressed="'+(auditFilter===k)+'">'+AuditLabels[k]+' '+Object.values(HymnAudit).filter(x=>x.s===k).length+'</button>').join("");}
+function drawAuditDetail(){let a=auditFor(selected),box=$("auditDetail"),vs=$("auditVerse");if(!box)return;box.classList.toggle("hide",!a);if(!a){vs.classList.add("hide");return}let src=hymnSource(),manual=!!prefs.lyrics?.[selected],enabled=hymnSyncOn();$("auditSongStatus").innerHTML=auditBadge(a)+(a.o?" <span class=\"muted\">통일 "+a.o+"장 대응</span>":"");$("auditSongReason").textContent=a.r;$("auditLocalStatus").textContent="반주 "+(current()?"등록됨":"미등록")+" · 가사 "+(src||manual?"등록됨":"미등록")+" · 원본 악보 "+(visuals[selected]?"등록됨":"미등록")+(a.mid&&src&&current()&&!hymnSyncUsable()?" · 분석 원본 파일 일치 확인 필요":"");$("auditApply").classList.toggle("hide",!a.mid);$("auditApply").disabled=!hymnSyncUsable()||enabled||playing;$("auditApply").textContent=enabled?"싱크 적용 중":a.s==="A"?"검증된 1절 싱크 적용":"자동 싱크 초안 적용";$("auditManual").classList.toggle("hide",!enabled);$("auditManual").disabled=playing;
+ let doc=hymnAuditDoc();vs.classList.toggle("hide",!src||!doc);if(src&&doc){let sel=$("auditVerseSelect");if(sel.options.length!==src.verses.length)sel.innerHTML=src.verses.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'절</option>').join("");sel.value=String(Math.min(hymnCycle,src.verses.length));sel.disabled=playing;$("auditAllVerses").disabled=playing;}}
+async function importHymnAssets(files){if(hymnAssetBusy||!files.length)return;if(playing)return toast("재생을 정지한 후 등록해 주세요.");hymnAssetBusy=true;updateWork++;let added=0,skipped=0,failed=0;const progress=t=>$("hymnAssetsProgress").textContent=t;$("hymnAssetsImport").disabled=true;
+ try{prefs.hymnSources||={};for(let file of files){try{let entries=[],buf=null;if(/\.zip$/i.test(file.name)){if(file.size>256*1024*1024)throw Error("ZIP은 256MB 이하로 등록하세요.");buf=await file.arrayBuffer();entries=[...WorshipZip.entries(buf,"scores"),...WorshipZip.entries(buf,"lyrics").filter(e=>/\.txt$/i.test(e.name))]}else entries=[{name:file.name,length:file.size}];if(!entries.length)throw Error("악보 이미지 또는 TXT 가사가 없는 파일입니다.");if(entries.reduce((n,e)=>n+e.length,0)>350*1024*1024)throw Error("압축 해제 용량이 350MB를 초과합니다.");
+  for(let [i,e] of entries.entries()){try{let name=e.name.split("/").pop(),m=name.match(/^(?:새찬송가\s*|찬송가\s*)?0*(\d{1,3})(?:장)?\.(txt|jpg|jpeg|png|webp|pdf)$/i),num=+m?.[1];if(!m||!HymnAudit[num]){skipped++;continue}let id="h"+num,ext=m[2].toLowerCase();if(ext==="txt"?prefs.hymnSources[id]:visuals[id]){skipped++;continue}let max=ext==="txt"?512*1024:30*1024*1024;if(e.length>max)throw Error("파일 크기 초과");let data=buf?await WorshipZip.read(buf,e,max):new Uint8Array(await file.arrayBuffer());if(ext==="txt"){let verses=parseHymnText(decodeLyricText(data));if(!verses.length)throw Error("가사 없음");prefs.hymnSources[id]={verses,hash:await sha256(data)};if(i%40===0)save()}else{let mime={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",pdf:"application/pdf"}[ext];let v={id,name,mime,blob:new Blob([data],{type:mime})};await put("visuals",id,v);visuals[id]=v}added++}catch(err){failed++;console.warn("찬송가 자료 등록 실패",e.name,err.message)}if(i%10===0||i===entries.length-1)progress(`${file.name} · ${i+1}/${entries.length} 처리 중`)}
+ }catch(e){failed++;progress(e.message)}}save();hymnDocCache=null;if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}drawStage(true);redrawList();updateSpace();let message=`등록 ${added}개 · 기존 유지 ${skipped}개 · 실패 ${failed}개`;progress(message);toast(message)}finally{updateWork--;hymnAssetBusy=false;$("hymnAssetsImport").disabled=false}}
+function initHymnAudit(){
+ $("auditFilters").onclick=e=>{let b=e.target.closest("[data-audit]");if(b){auditFilter=auditFilter===b.dataset.audit?"":b.dataset.audit;redrawList()}};
+ $("hymnAssetsImport").onclick=()=>$("hymnAssetsFile").click();$("hymnAssetsFile").onchange=e=>{let files=[...e.target.files];e.target.value="";importHymnAssets(files)};
+ $("auditApply").onclick=()=>{if(!hymnSyncUsable()||playing)return;let src=hymnSource();prefs.hymnSyncEnabled||={};prefs.hymnSyncEnabled[selected]=true;hymnCycle=1;manualLyricIndex=0;hymnDocCache=null;save();drawStage(true);toast("구절 싱크 적용 · 반복 횟수에 따라 절이 진행됩니다.")};
+ $("auditManual").onclick=()=>{if(playing)return;delete prefs.hymnSyncEnabled?.[selected];hymnDocCache=null;save();drawStage(true)};
+ $("auditVerseSelect").onchange=e=>{if(playing)return;hymnCycle=+e.target.value;manualLyricIndex=0;hymnDocCache=null;position=range().start;refreshControls()};
+ $("auditAllVerses").onclick=()=>{let src=hymnSource();if(!src||playing)return;hymnCycle=1;manualLyricIndex=0;prefs.repeat=Math.min(12,src.verses.length);position=range().start;save();refreshControls();toast("전체 "+prefs.repeat+"절 반복 설정 완료")};
+}
