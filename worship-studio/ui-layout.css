@@ -54,3 +54,6 @@ body[data-page="queue"] main,body[data-page="studio"] main,body[data-page="setti
 body[data-lyric-size="large"] .lyric-current{font-size:clamp(30px,4.2vw,58px)!important}
 body[data-lyric-size="huge"] .lyric-current{font-size:clamp(35px,5.5vw,76px)!important}
 @media(max-width:900px){body[data-lyric-size="large"] .lyric-current{font-size:clamp(28px,7vw,52px)!important}body[data-lyric-size="huge"] .lyric-current{font-size:clamp(33px,8vw,64px)!important}}
+
+/* Modern Worship brand mark */
+.brand img.logo{display:block;object-fit:contain;background:transparent!important;padding:0;border-radius:9px;flex:none}

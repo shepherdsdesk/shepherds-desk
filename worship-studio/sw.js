@@ -1,7 +1,7 @@
 "use strict";
 // Change VERSION and version.json together in each atomic GitHub release.
-const VERSION="3.0.0", CACHE="worship-studio-"+VERSION;
-const FILES=["index.html","engine.js","zip.js","orchestra.js","hymn-map.js","free-gm.js","worship.js","presentation.js","hymn-audit.js","hymn-sync.js","external-midi.js","score-workshop.js","score-review.js","ui-layout.js","ui-layout.css","display.html","display.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","version.json"];
+const VERSION="3.0.1", CACHE="worship-studio-"+VERSION;
+const FILES=["index.html","engine.js","zip.js","orchestra.js","hymn-map.js","free-gm.js","worship.js","presentation.js","hymn-audit.js","hymn-sync.js","external-midi.js","score-workshop.js","score-review.js","ui-layout.js","ui-layout.css","display.html","display.js","app.js","updates.js","titles.json","manifest.webmanifest","icon.svg","modern-worship-192.png","modern-worship-512.png","modern-worship-maskable.png","modern-worship-apple.png","version.json"];
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
   // Force a network read to avoid pre-caching an older HTTP-cached release.
@@ -32,7 +32,7 @@ self.addEventListener("fetch",event=>{
     event.respondWith(fetch(event.request,{cache:"no-store"}));return;
   }
   if(event.request.mode==="navigate"){
-    event.respondWith(caches.open(CACHE).then(c=>c.match(new URL("index.html",scope))).then(r=>r||fetch(event.request)));return;
+    event.respondWith(caches.open(CACHE).then(c=>c.match(new URL(relative==="display.html"?"display.html":"index.html",scope))).then(r=>r||fetch(event.request)));return;
   }
   if(FILES.includes(relative)){
     event.respondWith(caches.open(CACHE).then(c=>c.match(new URL(relative,scope))).then(r=>r||fetch(event.request)));return;

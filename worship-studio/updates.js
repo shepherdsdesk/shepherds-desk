@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.1",date:"2026-12-28",title:"Modern Worship 브랜드 아이콘",changes:["네이비·민트 파형 로고","앱 아이콘과 파비콘 통일","기존 반주 및 설정 유지"]},
  {version:"3.0.0",date:"2026-12-28",title:"예배 반주 중심 UI 전면 개편",changes:["곡 목록 및 기기별 화면 최적화","관리 기능 분리·장 번호 키패드","외부 가사·원본 악보 화면"]},
  {version:"2.3.0",date:"2026-12-28",title:"로컬 악보 자동 인식 및 음표 검토",changes:["Mac Audiveris 로컬 PDF·사진 악보 인식","음표·성부 검토와 수정, MIDI 저장","원본과 기존 반주 유지"]},
  {version:"2.2.0",date:"2026-12-28",title:"외부 MIDI·가사 반복·악보 변환",changes:["Logic Pro·HALion 외부 MIDI 출력","가사 ZIP 등록과 전체 가사 보기","한 절 반주 전체 절 반복","MusicXML·MXL MIDI 변환 및 4부 악기 배정·코드 분석"]},

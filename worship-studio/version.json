@@ -1,8 +1,19 @@
 {
-  "version": "3.0.0",
+  "version": "3.0.1",
   "released": "2026-12-28",
-  "title": "예배 반주 중심 UI 전면 개편",
+  "title": "Modern Worship 브랜드 아이콘",
   "history": [
+    {
+      "version": "3.0.1",
+      "date": "2026-12-28",
+      "title": "Modern Worship 브랜드 아이콘",
+      "changes": [
+        "네이비·민트·화이트 파형 로고 적용",
+        "Mac Dock·모바일 홈 화면·브라우저 아이콘 규격별 교체",
+        "기존 반주·가사·설정 유지",
+        "외부 예배 화면의 오프라인 캐시 경로 수정"
+      ]
+    },
     {
       "version": "3.0.0",
       "date": "2026-12-28",
