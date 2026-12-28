@@ -76,7 +76,9 @@ function scoreWorkshopDraw(){
   if($("workshopAdvanced").open)try{scoreChords=ScoreWorkshop.chordChart(scoreResult||src)}catch{}
  }
  $("workshopMode").disabled=busy;
- let canSave=!!scoreResult&&reviewCanExport()&&!busy;
+ let canSave=!!scoreResult&&!busy, needsReview=reviewRequired&&!reviewApproved;
+ $("workshopSaveHint").textContent=needsReview?"검토 전 반주로 저장할 수 있습니다. 예배 사용 전 원본과 비교해 주세요.":"MIDI·악보 목록에 새 곡으로 저장합니다. 기존 반주는 그대로 유지됩니다.";
+ $("workshopRegister").textContent=needsReview?"검토 전 저장":"곡 목록에 저장";
  $("workshopDownload").disabled=!canSave;$("workshopRegister").disabled=!canSave;$("workshopPlay").disabled=!canSave;$("workshopPreview").disabled=!scoreResult||busy;$("workshopChordDownload").disabled=!scoreChords.length||!reviewCanExport()||busy;
  $("workshopChords").innerHTML=scoreChords.length?scoreChords.slice(0,80).map(x=>'<div><small>'+fmt(x.start)+'–'+fmt(x.end)+'</small><b>'+esc(x.chord)+'</b></div>').join("")+(scoreChords.length>80?'<p class="muted">전체 '+scoreChords.length+'개 구간은 CSV 파일에서 확인하세요.</p>':""):'<p class="muted">분석할 음표가 없습니다.</p>';
  let step=canSave?3:(src||omrFile||workshopLoading?2:1);
@@ -89,7 +91,7 @@ async function scoreWorkshopRead(file,fromOMR=false){
  else if(/\.midi?$/i.test(file.name))src=midiParse(b);
  else throw Error("지원하지 않는 파일입니다.");
  if(!src.notes?.length)throw Error("재생할 음표를 찾지 못했습니다.");if(src.notes.length>100000)throw Error("음표 10만 개 이하 악보를 사용해 주세요.");
- scoreInputName=file.name.replace(/\.[^.]+$/,"");reviewLoad(src,fromOMR);scoreWorkshopDraw();workshopNotice(fromOMR?"악보 인식 완료 · 미리 듣고 원본과 비교해 주세요.":"파일 읽기 완료 · 바로 미리 듣거나 저장할 수 있습니다.");return true;
+ scoreInputName=file.name.replace(/\.[^.]+$/,"");reviewLoad(src,fromOMR);scoreWorkshopDraw();workshopNotice(fromOMR?"악보 인식 완료 · MIDI 저장 또는 곡 목록 등록이 가능합니다.":"파일 읽기 완료 · 바로 미리 듣거나 저장할 수 있습니다.");return true;
  }catch(e){workshopNotice(e.message,true);$("workshopWarning").textContent=e.message;return false}
 }
 function workshopResetOptions(){
@@ -122,17 +124,22 @@ function initScoreWorkshop(){
  let drop=$("workshopDrop");drop.ondragover=e=>{e.preventDefault();if(!workshopBusy())drop.classList.add("dragover")};drop.ondragleave=()=>drop.classList.remove("dragover");drop.ondrop=e=>{e.preventDefault();drop.classList.remove("dragover");if(e.dataTransfer.files.length)workshopSelectFile(e.dataTransfer.files[0])};
  $("workshopPreview").onclick=workshopPreview;
  let fileName=()=>scoreInputName+($("workshopMode").value==="four"?" - 4부":" - MIDI")+".mid";
- $("workshopDownload").onclick=()=>{if(scoreResult&&reviewCanExport())try{download(new Blob([ScoreWorkshop.midi(scoreResult)],{type:"audio/midi"}),fileName())}catch(e){toast(e.message)}};
+ $("workshopDownload").onclick=()=>{if(scoreResult&&!workshopBusy())try{download(new Blob([ScoreWorkshop.midi(scoreResult)],{type:"audio/midi"}),fileName());toast("MIDI 파일 다운로드를 시작했습니다.")}catch(e){workshopNotice("MIDI 파일 저장 실패: "+e.message,true);toast(e.message)}};
  $("workshopChordDownload").onclick=()=>{if(scoreChords.length&&reviewCanExport())download(new Blob(["\ufeff시작(초),끝(초),코드 후보\n"+scoreChords.map(x=>x.start.toFixed(3)+","+x.end.toFixed(3)+',"'+x.chord+'"').join("\n")],{type:"text/csv;charset=utf-8"}),scoreInputName+" - 코드.csv")};
  const register=async(andPlay)=>{
-  if(!scoreResult||!reviewCanExport()||workshopBusy())return;if(playing)return toast("현재 재생을 정지한 뒤 등록하세요.");
-  workshopStopPreview();let filename=fileName(),result=scoreResult,original=omrRegisteredOriginal();workshopSaving=true;updateWork++;scoreWorkshopDraw();workshopNotice("반주를 저장하는 중입니다…");
+  if(!scoreResult||workshopBusy())return;if(playing)return toast("현재 재생을 정지한 뒤 등록하세요.");
+  workshopStopPreview();let filename=fileName(),result=scoreResult,original=omrRegisteredOriginal(),needsReview=reviewRequired&&!reviewApproved;workshopSaving=true;updateWork++;scoreWorkshopDraw();workshopNotice("반주를 저장하는 중입니다…");
   try{
-   if(andPlay)await audioReady();
-   let id=uid(),blob=new Blob([ScoreWorkshop.midi(result)],{type:"audio/midi"}),s={id,filename,name:filename.replace(/\.mid$/,""),format:"midi",blob},v=original?{id,name:original.name,mime:original.type,blob:original}:null;
+   let id=uid(),bytes=ScoreWorkshop.midi(result);
+   midiParse(bytes.buffer);
+   let blob=new Blob([bytes],{type:"audio/midi"}),s={id,filename,name:filename.replace(/\.mid$/,""),format:"midi",blob,...(needsReview?{scoreReviewPending:true}:{})},v=original?{id,name:original.name,mime:original.type,blob:original}:null;
    await new Promise((resolve,reject)=>{let tx=db.transaction(v?["songs","visuals"]:["songs"],"readwrite");tx.objectStore("songs").put(s,id);if(v)tx.objectStore("visuals").put(v,id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error("저장 실패"))});
-   songs[id]=s;if(v)visuals[id]=v;omrReset();$("scoreWorkshop").classList.add("hide");if(page!=="midi")go("midi");uiPane("stage");await choose(id);updateSpace();toast("새 반주를 저장했습니다.");if(andPlay&&selected===id&&parsed&&!playing)await start();
-  }catch(e){workshopNotice("등록 실패: "+e.message,true);toast("등록 실패: "+e.message)}finally{workshopSaving=false;updateWork--;if(!$("scoreWorkshop").classList.contains("hide"))scoreWorkshopDraw()}
+   songs[id]=s;if(v)visuals[id]=v;
+   // Registration is committed before reopening the player. Playback failure must not be reported as storage failure.
+   omrReset();$("scoreWorkshop").classList.add("hide");
+   try{if(page!=="midi")go("midi");uiPane("stage");await choose(id);updateSpace();toast(needsReview?"검토 전 반주를 곡 목록에 저장했습니다.":"새 반주를 곡 목록에 저장했습니다.");if(andPlay&&selected===id&&parsed&&!playing)await start()}
+   catch(e){toast("반주는 저장되었습니다. MIDI·악보 목록에서 다시 열어 주세요.")}
+  }catch(e){let message=e?.name==="QuotaExceededError"?"기기 저장 공간이 부족합니다. MIDI 파일 다운로드를 이용해 주세요.":(e?.message||"기기 저장소에 기록하지 못했습니다.");workshopNotice("등록 실패: "+message,true);toast("등록 실패: "+message)}finally{workshopSaving=false;updateWork--;if(!$("scoreWorkshop").classList.contains("hide"))scoreWorkshopDraw()}
  };
  $("workshopRegister").onclick=()=>register(false);$("workshopPlay").onclick=()=>register(true);
 }

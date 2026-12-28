@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.7",date:"2026-12-28",title:"변환 악보 저장 개선",changes:["검토 전 반주 저장 허용 및 표시","MIDI 다운로드 버튼을 저장 영역에 배치","저장과 재생 처리 분리"]},
  {version:"3.0.6",date:"2026-12-28",title:"Mac 연결 도구 버전 확인",changes:["변환 전 구버전 차단","연결 성공과 인식 실패 구분","최신 연결 도구 다운로드 안내"]},
  {version:"3.0.5",date:"2026-12-28",title:"작은 악보 인식 개선",changes:["작은 JPG·PNG 자동 확대","인식 재시도 및 오류 진단","연결 도구 1.2"]},
  {version:"3.0.4",date:"2026-12-28",title:"Mac 악보 자동 연결",changes:["더블클릭 연결 도구 ZIP 제공","연결 승인으로 자동 연결·변환","기존 코드 설정은 문제 해결 메뉴로 이동"]},

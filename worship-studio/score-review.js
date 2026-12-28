@@ -111,7 +111,7 @@ async function omrRecognize(){
   if(![".mxl",".xml",".musicxml"].includes(ext))throw Error("MusicXML 결과 형식을 확인할 수 없습니다.");
   let f=new File([data],source.name.replace(/\.[^.]+$/,"")+ext,{type:"application/octet-stream"});
   if(!await scoreWorkshopRead(f,true))throw Error($("workshopWarning").textContent||"인식 결과를 읽지 못했습니다.");
-  omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrXMLSave").classList.remove("hide");$("omrStatus").textContent="인식 완료 · 미리 듣고 원본과 비교해 주세요.";omrSetConnection(true);$("workshopConnection").open=false;$("workshopResult").scrollIntoView({block:"nearest",behavior:"smooth"});
+  omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrXMLSave").classList.remove("hide");$("omrStatus").textContent="인식 완료 · MIDI 다운로드 또는 곡 목록 저장이 가능합니다.";omrSetConnection(true);$("workshopConnection").open=false;$("workshopResult").scrollIntoView({block:"nearest",behavior:"smooth"});
  }catch(e){
   omrShowError(e);
  }finally{omrBusy=false;updateWork--;for(let id of ["omrRecognize","omrConnect","omrToken"])$(id).disabled=false;scoreWorkshopDraw()}
