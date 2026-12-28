@@ -15,7 +15,7 @@ function hymnAssetStats(){let lyric=0,score=0;for(let n=1;n<=645;n++){let id="h"
 function drawLyricImportGuide(){let h=hymnDisplayId(),stats=hymnAssetStats(),doc=lyricDoc(),has=!!doc.lines?.length;$("lyricImportStats").textContent="가사 등록 "+stats.lyric+" / 645곡 · 악보 "+stats.score+" / 645장";$("hymnAssetSummary").textContent="기기 저장: 가사 "+stats.lyric+"/645 · 악보 "+stats.score+"/645";$("lyricImportGuide").classList.toggle("hide",has);$("lyricImportHint").textContent=h?"가사 본문은 기본 포함되지 않습니다. 찬송가-가사TXT ZIP을 한 번 등록하세요.":"해당 곡의 LRC/TXT 또는 가사가 포함된 MIDI·MusicXML을 등록하세요.";$("lyricImportNow").textContent=h?"가사 ZIP 등록":"가사 파일 등록";$("lyricAllToggle").disabled=!has;}
 function hymnPlayMode(){return prefs.hymnPlayModes?.[hymnDisplayId()]||"auto"}
 function hymnSyncUsable(id=selected){let a=auditFor(hymnDisplayId(id)),s=hymnSource(id);return !!(a&&a.mid&&s&&s.hash===a.txt&&activeSourceHash===a.mid&&parsed&&id===selected)}
-function hymnSyncOn(id=selected){let h=hymnDisplayId(id),v=prefs.hymnSyncEnabled?.[h];return hymnSyncUsable(id)&&(v===true||(v===undefined&&auditFor(h)?.s==="A"&&!registeredLyric(id)))}
+function hymnSyncOn(id=selected){let h=hymnDisplayId(id),v=prefs.hymnSyncEnabled?.[h];return hymnSyncUsable(id)&&(v===true||(v===undefined&&["A","B"].includes(auditFor(h)?.s)&&!registeredLyric(id)))}
 function buildHymnDoc(a,source,notes,cycle,enabled){
  const verses=source.verses,verse=Math.min(Math.max(1,cycle),verses.length),texts=verses[verse-1]||[],first=verses[0]||[],counts=texts.map(hymnSyllables),firstCounts=first.map(hymnSyllables);
  let timed=enabled&&cycle<=verses.length&&counts.length===firstCounts.length&&counts.every((n,i)=>n===firstCounts[i]&&n>0)&&counts.reduce((x,y)=>x+y,0)===a.n&&notes.length===a.n;

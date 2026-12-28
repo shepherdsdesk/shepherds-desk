@@ -57,3 +57,12 @@ body[data-lyric-size="huge"] .lyric-current{font-size:clamp(35px,5.5vw,76px)!imp
 
 /* Modern Worship brand mark */
 .brand img.logo{display:block;object-fit:contain;background:transparent!important;padding:0;border-radius:9px;flex:none}
+
+/* Karaoke: line-level fill uses playback time; embedded word timestamps retain their own highlighting. */
+.karaoke-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#c4d5e2}
+.karaoke-tools select,.karaoke-timing summary{font:inherit;color:#e5f6f2;background:#213444;border:1px solid #486272;border-radius:8px;padding:7px 10px;min-height:34px}
+.karaoke-timing summary{cursor:pointer;list-style-position:inside}.karaoke-timing #karaokeOffset{font-variant-numeric:tabular-nums;color:#a7e7d6}
+.karaoke-adjust{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;justify-content:flex-end}.karaoke-adjust button{font-size:12px;padding:6px 9px;min-height:34px}
+.lyric-current .karaoke-fill{display:inline-block;max-width:100%;color:#f3f6fb;background:linear-gradient(90deg,#91e5cd 0%,#91e5cd var(--karaoke-progress,0%),#f3f6fb var(--karaoke-progress,0%),#f3f6fb 100%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lyric-current .sung{color:#91e5cd!important}
+@media(forced-colors:active){.lyric-current .karaoke-fill{background:none;-webkit-text-fill-color:currentColor}}

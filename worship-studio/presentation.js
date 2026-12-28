@@ -54,21 +54,24 @@ async function saveLayerPreset(){
  if(!draftLayers.every(validBankLayer)||!draftLayers.some(l=>l.volume>0))return toast("악기와 볼륨을 확인해 주세요.");
  let p={id:edit||uid(),name,layers:draftLayers.map(l=>({...l}))};prefs.userArrangements||=[];let n=prefs.userArrangements.findIndex(x=>x.id===edit);if(n>=0)prefs.userArrangements[n]=p;else prefs.userArrangements.push(p);save();$("layerEditor").classList.add("hide");drawArrangement();if(parsed)await applyArrangement(p);else toast("사용자 조합 저장 완료");
 }
-function lyricDoc(){let audit=hymnAuditDoc();if(audit)return audit;let l=registeredLyric();if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
-function lyricPosition(p){let doc=lyricDoc(),lines=doc.lines||[];return doc.timed?WorshipView.activeIndex(lines,p):Math.min(manualLyricIndex,lines.length-1)}
+function rawLyricDoc(){let audit=hymnAuditDoc();if(audit)return audit;let l=registeredLyric();if(l)return l;if(embeddedParsed!==parsed||!embeddedDoc){embeddedParsed=parsed;let lines=WorshipView.embedded(parsed?.lyricEvents);embeddedDoc={lines,source:lines.length?"반주 파일 내 가사":"",timed:!!lines.length}}return embeddedDoc}
+function lyricDoc(){return karaokeDoc(rawLyricDoc())}
+function lyricPosition(p){let doc=lyricDoc(),lines=doc.lines||[];return doc.timed?WorshipView.activeIndex(lines,karaokeTime(p)):Math.min(manualLyricIndex,lines.length-1)}
 function renderLyrics(p=position,force=false){
- let doc=lyricDoc(),lines=doc.lines||[],idx=lyricPosition(p),now=lines[idx],next=lines[idx+1],word=now?.words?WorshipView.activeIndex(now.words,p):-1;
- let k=selected+"|"+doc.source+"|"+idx+"|"+word+"|"+lines.length;if(!force&&k===lyricRenderKey)return;lyricRenderKey=k;
- $("lyricSource").textContent=doc.source?(doc.timed?doc.source+" · 시간 동기화":doc.source+" · 수동 진행"):"가사 미등록";
+ let doc=lyricDoc(),lines=doc.lines||[],idx=lyricPosition(p),now=lines[idx],next=lines[idx+1],word=doc.timed&&now?.words?WorshipView.activeIndex(now.words,karaokeTime(p)):-1;
+ karaokeVisual(doc,idx,karaokeTime(p));
+ let k=selected+"|"+doc.source+"|"+doc.timed+"|"+doc.estimated+"|"+idx+"|"+word+"|"+lines.length;if(!force&&k===lyricRenderKey)return;lyricRenderKey=k;
+ $("lyricSource").textContent=doc.source?(doc.timed?doc.source+(doc.estimated?" · 예상 싱크":" · 자동 진행"):doc.source+" · 수동 진행"):"가사 미등록";
+ drawKaraokeTools(doc);
  $("lyricCount").textContent=lines.length?(Math.max(0,idx+1)+" / "+lines.length):"";
  if(!lines.length){$("lyricCurrent").innerHTML='<span class="lyric-empty">가사 파일이 등록되지 않았습니다.</span>';$("lyricNext").textContent="아래 가사 등록 버튼으로 파일을 선택하세요."}
  else if(!now){$("lyricCurrent").textContent="전주";$("lyricNext").textContent=next?.text||""}
- else{$("lyricCurrent").innerHTML=now.words?now.words.map((w,i)=>'<span class="'+(i<=word?"sung":"unsung")+'">'+esc(w.text)+'</span>').join(""):esc(now.text);$("lyricNext").textContent=next?.text||""}
+ else{$("lyricCurrent").innerHTML=doc.timed&&now.words?now.words.map((w,i)=>'<span class="'+(i<=word?"sung":"unsung")+'">'+esc(w.text)+'</span>').join(""):doc.timed?'<span class="karaoke-fill">'+esc(now.text)+'</span>':esc(now.text);$("lyricNext").textContent=next?.text||""}
  $("lyricAllText").classList.toggle("hide",!lyricAllOpen||!lines.length);if(lyricAllOpen&&lines.length){let src=hymnSource();$("lyricAllText").textContent=src?src.verses.map((v,i)=>(i+1)+"절\n"+v.join("\n")).join("\n\n"):lines.map(x=>x.text).join("\n")}$("lyricPrev").disabled=!lines.length||idx<=0;$("lyricForward").disabled=!lines.length||idx>=lines.length-1;
 }
-function lyricStep(delta){let doc=lyricDoc(),lines=doc.lines||[],i=clamp(lyricPosition(position)+delta,0,lines.length-1);if(!lines.length)return;if(doc.timed){seekTo(lines[i].time)}else{manualLyricIndex=i;renderLyrics(position,true)}}
+function lyricStep(delta){let doc=lyricDoc(),lines=doc.lines||[],i=clamp(lyricPosition(position)+delta,0,lines.length-1);if(!lines.length)return;if(doc.timed){seekTo(lines[i].time-karaokeOffset())}else{manualLyricIndex=i;renderLyrics(position,true);uiProjectionSend()}}
 function editLyrics(){
- if(selected==="none")return toast("곡을 선택해 주세요.");let d=lyricDoc();$("lyricEditor").classList.remove("hide");$("lyricEditTitle").textContent=title(selected);$("lyricText").value=d.lines.map(l=>d.timed&&l.time!==null?"["+fmt(l.time)+"."+String(Math.floor((l.time%1)*100)).padStart(2,"0")+"]"+l.text:l.text).join("\n");$("lyricSyncHelp").textContent="한 줄에 한 구절을 입력하거나 LRC 파일을 불러오세요. [분:초.00] 형식의 시간이 있으면 자동 진행됩니다.";
+ if(selected==="none")return toast("곡을 선택해 주세요.");let d=rawLyricDoc();$("lyricEditor").classList.remove("hide");$("lyricEditTitle").textContent=title(selected);$("lyricText").value=d.lines.map(l=>d.timed&&l.time!==null?"["+fmt(l.time)+"."+String(Math.floor((l.time%1)*100)).padStart(2,"0")+"]"+l.text:l.text).join("\n");$("lyricSyncHelp").textContent="한 줄에 한 구절을 입력하거나 LRC 파일을 불러오세요. [분:초.00] 형식의 시간이 있으면 지정된 싱크로 자동 진행됩니다. 시간이 없으면 반주에 맞춰 예상 싱크를 사용합니다.";
 }
 function saveLyrics(){
  let text=$("lyricText").value.trim();if(!text)return toast("가사를 입력해 주세요.");let timed=WorshipView.parseLRC(text),lines=timed.length?timed:text.split(/\r?\n/).filter(x=>x.trim()).map(text=>({time:null,text:text.trim()}));

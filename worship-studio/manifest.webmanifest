@@ -8,25 +8,25 @@
   "theme_color": "#101c2e",
   "icons": [
     {
-      "src": "modern-worship-192.png",
+      "src": "modern-worship-192.png?brand=modern-2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "modern-worship-512.png",
+      "src": "modern-worship-512.png?brand=modern-2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "modern-worship-maskable.png",
+      "src": "modern-worship-maskable.png?brand=modern-2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "icon.svg",
+      "src": "icon.svg?brand=modern-2",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

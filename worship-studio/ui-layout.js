@@ -40,7 +40,7 @@ function uiProjectionOpen(){
 }
 function uiProjectionSend(){
  if(!uiBroadcast||!uiProjection||uiProjection.closed)return;
- let mode=stageMode,score=visuals[selected]||visuals[hymnDisplayId()],payload={type:"stage",title:$("stageTitle").textContent,current:$("lyricCurrent").textContent,next:$("lyricNext").textContent,source:$("lyricSource").textContent,mode,playing};
+ let mode=stageMode,score=visuals[selected]||visuals[hymnDisplayId()],payload={type:"stage",title:$("stageTitle").textContent,current:$("lyricCurrent").textContent,next:$("lyricNext").textContent,source:$("lyricSource").textContent,mode,playing,karaoke:karaokeHasTime,progress:karaokeProgress};
  let sig=JSON.stringify(payload);if(uiProjectionSignature!==sig){uiProjectionSignature=sig;uiBroadcast.postMessage(payload)}
  let id=score?score.id+":"+score.name+":"+score.blob.size: null;if(uiProjectionScore!==id){uiProjectionScore=id;uiBroadcast.postMessage({type:"score",file:score?score.blob:null,mime:score?.mime||"",name:score?.name||""})}
 }

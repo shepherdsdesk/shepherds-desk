@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.2",date:"2026-12-28",title:"노래방형 자동 자막",changes:["재생 위치에 맞춘 가사 자동 전환 및 색상 진행","등록 가사 예상 싱크와 곡별 싱크 보정","외부 예배 화면 자막 진행 연동","설치형 앱 아이콘 갱신 감지 개선"]},
  {version:"3.0.1",date:"2026-12-28",title:"Modern Worship 브랜드 아이콘",changes:["네이비·민트 파형 로고","앱 아이콘과 파비콘 통일","기존 반주 및 설정 유지"]},
  {version:"3.0.0",date:"2026-12-28",title:"예배 반주 중심 UI 전면 개편",changes:["곡 목록 및 기기별 화면 최적화","관리 기능 분리·장 번호 키패드","외부 가사·원본 악보 화면"]},
  {version:"2.3.0",date:"2026-12-28",title:"로컬 악보 자동 인식 및 음표 검토",changes:["Mac Audiveris 로컬 PDF·사진 악보 인식","음표·성부 검토와 수정, MIDI 저장","원본과 기존 반주 유지"]},
