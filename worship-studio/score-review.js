@@ -2,7 +2,7 @@
 // Review only user-supplied notes. All changes happen on an independent copy.
 const OMR_URL="http://127.0.0.1:17643";
 const OMR_SESSION_KEY="worshipStudio.omrSession";
-let omrSessionToken="";
+let omrSessionToken="",omrConnectorVersion="";
 try{omrSessionToken=sessionStorage.getItem(OMR_SESSION_KEY)||""}catch{}
 function omrRemember(token){omrSessionToken=token||"";try{if(token)sessionStorage.setItem(OMR_SESSION_KEY,token);else sessionStorage.removeItem(OMR_SESSION_KEY)}catch{}}
 function omrSetConnection(ready){$("omrConnectionBadge").textContent=ready?"연결 완료":"연결 필요";$("omrSetupGuide").classList.toggle("hide",!!ready)}
@@ -73,13 +73,13 @@ async function omrEnsureConnected(){
    let status=await omrRequest("/status",{},token);
    if(!status.ready)throw Error("Audiveris를 먼저 설치하고 연결 도구를 다시 실행하세요.");
    if(status.busy)throw Error("다른 악보를 인식 중입니다. 완료 후 다시 시도하세요.");
-   omrRemember(token);omrSetConnection(true);return token;
+   omrConnectorVersion=status.version||"";omrRemember(token);omrSetConnection(true);return token;
   }catch(e){if(e.status!==403)throw e;omrRemember("");$("omrToken").value="";}
  }
  $("omrStatus").textContent="Mac에 연결 요청 중입니다. 허용 창이 나타나면 ‘허용’을 선택하세요.";
  let pair=await omrRequest("/pair",{headers:{"X-Worship-Pair":"1"}});
  if(!pair.ready||typeof pair.token!=="string"||! /^[A-Za-z0-9_-]{20,100}$/.test(pair.token))throw Error("최신 연결 도구를 실행한 뒤 다시 시도하세요.");
- omrRemember(pair.token);omrSetConnection(true);return pair.token;
+ omrRemember(pair.token);const status=await omrRequest("/status",{},pair.token);omrConnectorVersion=status.version||"";if(!status.ready)throw Error("Audiveris를 다시 실행해 주세요.");omrSetConnection(true);return pair.token;
 }
 async function omrRecognize(){
  if(!omrFile||workshopBusy())return;
@@ -87,14 +87,14 @@ async function omrRecognize(){
  $("omrStatus").textContent="Mac 연결 확인 중…";
  try{
   const token=await omrEnsureConnected();
-  $("omrStatus").textContent="악보 인식 중 · 페이지 수에 따라 최대 5분 정도 걸립니다.";
+  $("omrStatus").textContent="악보 인식 중 · 작은 악보는 자동 확대합니다. 최대 5분 정도 걸립니다.";
   let {data,ext}=await omrRequest("/convert",{headers:{"Content-Type":"application/octet-stream","X-Worship-Extension":source.name.split(".").pop().toLowerCase()},body:source},token);
   if(![".mxl",".xml",".musicxml"].includes(ext))throw Error("MusicXML 결과 형식을 확인할 수 없습니다.");
   let f=new File([data],source.name.replace(/\.[^.]+$/,"")+ext,{type:"application/octet-stream"});
   if(!await scoreWorkshopRead(f,true))throw Error($("workshopWarning").textContent||"인식 결과를 읽지 못했습니다.");
   omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrXMLSave").classList.remove("hide");$("omrStatus").textContent="인식 완료 · 미리 듣고 원본과 비교해 주세요.";omrSetConnection(true);$("workshopConnection").open=false;$("workshopResult").scrollIntoView({block:"nearest",behavior:"smooth"});
  }catch(e){
-  $("omrStatus").textContent=e.message+(e.status===403&&!omrSessionToken?" · 이전 연결 도구라면 최신 ZIP을 받아 실행하세요.":"");
+  $("omrStatus").textContent=e.message+(omrConnectorVersion!=="1.2"?" · 새 연결 도구 ZIP을 받으시고 기존 창을 종료한 뒤 실행해 주세요.":"");if(omrConnectorVersion!=="1.2")$("omrSetupGuide").classList.remove("hide");
   if(!omrSessionToken||e.status===403){omrRemember("");omrSetConnection(false)}
   else if(!e.status){omrSetConnection(false)}
  }finally{omrBusy=false;updateWork--;for(let id of ["omrRecognize","omrConnect","omrToken"])$(id).disabled=false;scoreWorkshopDraw()}

@@ -4,6 +4,7 @@ import argparse
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -59,6 +60,58 @@ def authorize_pair():
         PAIR_LOCK.release()
 
 
+def prepare_raster(source, root):
+    """Scale small scans with macOS built-in sips; keep original bytes intact.
+    Avoid flattening TIFF/PDF or reducing their resolution."""
+    if source.suffix.lower() not in (".jpg", ".jpeg", ".png") or sys.platform != "darwin":
+        return None, None
+    try:
+        props = subprocess.run(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", str(source)],
+                               capture_output=True, text=True, timeout=12, check=False)
+        w = re.search(r"pixelWidth:\s*(\d+)", props.stdout)
+        h = re.search(r"pixelHeight:\s*(\d+)", props.stdout)
+        if props.returncode or not w or not h:
+            return None, None
+        width, height = int(w.group(1)), int(h.group(1))
+        if width < 1 or height < 1:
+            return None, None
+        dim = (width, height)
+        # A 640 px full score commonly has 6–7 px staff spacing.
+        # Enlarging to about 2,000 px makes scale detection more practical.
+        if width >= 1500:
+            return None, dim
+        factor = min(3.2, 2048 / width, 4096 / max(width, height))
+        if factor < 1.15:
+            return None, dim
+        new_w, new_h = round(width * factor), round(height * factor)
+        if new_w * new_h > 16000000:
+            return None, dim
+        target = root / "enlarged.png"
+        proc = subprocess.run(["/usr/bin/sips", "-s", "format", "png", "-z", str(new_h), str(new_w), str(source), "--out", str(target)],
+                              capture_output=True, timeout=20, check=False)
+        if proc.returncode == 0 and target.is_file() and 0 < target.stat().st_size <= LIMIT:
+            print(f"작은 악보 자동 확대: {width}×{height} → {new_w}×{new_h}", flush=True)
+            return target, dim
+        return None, dim
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None, None
+
+
+def engine_diagnostic(log, code, has_output=False):
+    """Return a fixed diagnostic category, never arbitrary OCR/log text or paths."""
+    if re.search(r'outofmemory|java heap space|unable to allocate|not enough memory', log):
+        return "MEMORY", "악보 인식에 필요한 메모리가 부족합니다. 파일을 페이지별로 나눠 주세요."
+    if re.search(r'unsatisfiedlinkerror|no tesseract|tessdata.*(?:not found|missing|failed)|unable to load.*(?:tess|library)|could not create the java virtual machine|no suitable java|bad cpu type|architecture mismatch', log):
+        return "ENGINE", "Audiveris 실행 환경 오류입니다. Mac에 맞는 공식 설치 파일인지 확인하고 Audiveris 앱을 한 번 실행해 주세요."
+    if re.search(r'permission denied|operation not permitted|accessdeniedexception', log):
+        return "PERMISSION", "Mac에서 Audiveris 실행 또는 파일 접근이 차단되었습니다. 응용 프로그램에서 Audiveris를 정상 실행할 수 있는지 확인해 주세요."
+    if re.search(r'unknown option|not a valid option|unrecognized option|invalid command line|illegal option', log):
+        return "CLI", "Audiveris의 명령 처리 방식이 맞지 않습니다. 공식 최신 버전을 사용해 주세요."
+    if re.search(r'interline.{0,100}(?:too low|too small|below|invalid)|(?:too low|too small).{0,100}interline|no staff|no valid sheet|invalid sheet|no scale|no reliable scale|cannot compute scale|scale.*(?:failed|error)', log) or (code == 0 and not has_output):
+        return "SCAN", "오선이나 음표를 충분히 인식하지 못했습니다. 더 선명한 원본 악보를 사용해 주세요."
+    return "RESULT", "악보 인식 엔진이 완료되지 않았습니다. 아래 진단 번호를 알려 주세요."
+
+
 def convert(data, ext):
     if ext not in TYPES or not data.startswith(TYPES[ext]):
         raise ValueError("지원하지 않거나 확장자와 실제 내용이 다른 파일입니다.")
@@ -70,28 +123,51 @@ def convert(data, ext):
         with tempfile.TemporaryDirectory(prefix="worship-omr-") as temp:
             root = Path(temp)
             source = root / ("score." + ext)
-            out = root / "out"
-            out.mkdir()
             source.write_bytes(data)
-            cmd = [ENGINE, "-batch", "-export", "-output", str(out), "--", str(source)]
-            # Do not disclose input paths or arbitrary engine logs via HTTP.
-            with (root / "recognition.log").open("wb") as log:
-                proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=300, check=False, cwd=root)
-            if proc.returncode != 0:
-                raise RuntimeError("악보 인식 엔진이 오류를 반환했습니다. Audiveris에서 악보를 직접 열어 확인하세요.")
-            files = sorted(p for p in out.rglob("*") if p.is_file() and p.suffix.lower() in (".mxl", ".musicxml", ".xml"))
-            if len(files) != 1:
-                raise RuntimeError("MusicXML 결과가 없거나 여러 개입니다. Audiveris에서 한 악보로 확인 후 직접 내보내세요.")
-            p = files[0]
-            if not 0 < p.stat().st_size <= LIMIT:
-                raise RuntimeError("인식 결과 크기가 제한을 초과했습니다.")
-            return p.read_bytes(), p.suffix.lower()
+            deadline = time.monotonic() + 290
+            enlarged, dimensions = prepare_raster(source, root)
+            attempts = [enlarged, source] if enlarged else [source]
+            last_error = ("RESULT", "인식 결과가 없습니다.", 0)
+            for i, image in enumerate(attempts):
+                remaining = deadline - time.monotonic()
+                if remaining < 15:
+                    break
+                out = root / f"out-{i}"
+                out.mkdir()
+                cmd = [ENGINE, "-batch", "-transcribe", "-export", "-output", str(out), "--", str(image)]
+                log_file = root / f"recognition-{i}.log"
+                # Keep logs private; share only bounded category and numeric return code.
+                with log_file.open("wb") as log:
+                    proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=remaining, check=False, cwd=root)
+                files = sorted(p for p in out.rglob("*") if p.is_file() and p.suffix.lower() in (".mxl", ".musicxml", ".xml"))
+                if proc.returncode == 0 and len(files) == 1:
+                    p = files[0]
+                    if not 0 < p.stat().st_size <= LIMIT:
+                        raise RuntimeError("인식 결과 크기가 제한을 초과했습니다.")
+                    return p.read_bytes(), p.suffix.lower()
+                if proc.returncode == 0 and len(files) > 1:
+                    raise RuntimeError("MusicXML 결과가 여러 개입니다. 악보를 한 곡씩 변환해 주세요. [OMR-MULTI]")
+                with log_file.open("rb") as log:
+                    log.seek(max(0, log_file.stat().st_size - 256 * 1024))
+                    diagnostic = log.read().decode("utf-8", "replace").lower()
+                kind, message = engine_diagnostic(diagnostic, proc.returncode, bool(files))
+                last_error = kind, message, proc.returncode
+                print(f"악보 인식 진단: OMR-{kind}-{proc.returncode}, 시도 {i+1}/{len(attempts)}", flush=True)
+                if kind in ("ENGINE", "CLI", "MEMORY", "PERMISSION"):
+                    break
+            kind, message, code = last_error
+            suffix = f" [OMR-{kind}-{code}; 연결 도구 1.2"
+            if dimensions:
+                suffix += f"; 원본 {dimensions[0]}×{dimensions[1]}"
+            if enlarged:
+                suffix += "; 자동 확대 적용"
+            raise RuntimeError(message + suffix + "]")
     finally:
         LOCK.release()
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WorshipOMR/1.1"
+    server_version = "WorshipOMR/1.2"
     def log_message(self, fmt, *args):
         pass
     def valid_host(self):
@@ -134,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         # No credentials exposed on GET; fallback page requires entering the printed token.
         if not self.valid_host() or self.path != "/":
             return self.error(404, "Not found")
-        html = """<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Worship Studio · 로컬 악보 인식</title><style>body{font:16px system-ui;max-width:650px;margin:48px auto;padding:20px;color:#233247;background:#f4f6f8}main{background:white;border-radius:14px;padding:24px}label,input,button{display:block;margin:14px 0}input,button{font:inherit;max-width:100%;padding:9px}button{background:#163c63;color:white;border:0;border-radius:8px}p{line-height:1.6}</style><main><h1>로컬 악보 인식</h1><p>웹앱에서 직접 연결되지 않으면 이 화면에서 변환한 뒤 Worship Studio의 악보 변환 센터에 결과를 등록하세요. 파일은 이 컴퓨터에서만 처리됩니다.</p><details><summary>이전 연결 코드 사용 (선택)</summary><label>연결 코드<input id=t type=password autocomplete=off></label></details><label>PDF 또는 사진<input id=f type=file accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"></label><button id=b>MusicXML 변환 및 저장</button><p id=s role=status></p></main><script>const t=document.querySelector('#t'),f=document.querySelector('#f'),b=document.querySelector('#b'),s=document.querySelector('#s');b.onclick=async()=>{if(!f.files[0])return s.textContent='파일을 선택하세요.';const file=f.files[0];b.disabled=true;s.textContent='인식 중입니다. 최대 5분 정도 걸릴 수 있습니다.';try{if(!t.value){s.textContent='Mac에서 연결 허용을 선택하세요.';let pair=await fetch('/pair',{method:'POST',headers:{'X-Worship-Pair':'1'}});let j=await pair.json();if(!pair.ok)throw Error(j.error);t.value=j.token;}s.textContent='악보 인식 중입니다.';let r=await fetch('/convert',{method:'POST',headers:{'X-Worship-Token':t.value.trim(),'X-Worship-Extension':file.name.split('.').pop().toLowerCase(),'Content-Type':'application/octet-stream'},body:file});if(!r.ok)throw Error((await r.json()).error);let a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=file.name.replace(/\\.[^.]+$/,'')+(r.headers.get('X-Worship-Extension')||'.mxl');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);s.textContent='저장 완료. Worship Studio에서 변환 파일을 불러오세요.'}catch(e){s.textContent=e.message}finally{b.disabled=false}}</script></html>"""
+        html = """<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Worship Studio · 로컬 악보 인식</title><style>[hidden]{display:none!important}body{font:16px system-ui;max-width:650px;margin:48px auto;padding:20px;color:#233247;background:#f4f6f8}main{background:white;border-radius:14px;padding:24px}label,input,button{display:block;margin:14px 0}input,button{font:inherit;max-width:100%;padding:9px}button{background:#163c63;color:white;border:0;border-radius:8px}p{line-height:1.6}</style><main><h1>로컬 악보 인식</h1><p>연결 도구 1.2 · 작은 악보 자동 확대</p><p>웹앱에서 직접 연결되지 않으면 이 화면에서 변환한 뒤 Worship Studio의 악보 변환 센터에 결과를 등록하세요. 파일은 이 컴퓨터에서만 처리됩니다.</p><details><summary>이전 연결 코드 사용 (선택)</summary><label>연결 코드<input id=t type=password autocomplete=off></label></details><label>PDF 또는 사진<input id=f type=file accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"></label><button id=b>MusicXML 변환 및 저장</button><p id=s role=status></p><button id=d hidden>진단 내용 복사</button><p><a href="https://shepherdsdesk.github.io/shepherds-desk/worship-studio/tools/Worship-Score-Connector.zip">최신 연결 도구 받기</a></p></main><script>const t=document.querySelector('#t'),f=document.querySelector('#f'),b=document.querySelector('#b'),s=document.querySelector('#s'),d=document.querySelector('#d');d.onclick=async()=>{try{await navigator.clipboard.writeText(s.textContent);d.textContent='복사 완료'}catch(e){d.textContent='오류 메시지를 직접 선택해 복사하세요.'}};b.onclick=async()=>{if(!f.files[0])return s.textContent='파일을 선택하세요.';const file=f.files[0];d.hidden=true;d.textContent='진단 내용 복사';b.disabled=true;s.textContent='인식 중입니다. 최대 5분 정도 걸릴 수 있습니다.';try{if(!t.value){s.textContent='Mac에서 연결 허용을 선택하세요.';let pair=await fetch('/pair',{method:'POST',headers:{'X-Worship-Pair':'1'}});let j=await pair.json();if(!pair.ok)throw Error(j.error);t.value=j.token;}s.textContent='악보 인식 중입니다. 작은 악보는 자동 확대합니다.';let r=await fetch('/convert',{method:'POST',headers:{'X-Worship-Token':t.value.trim(),'X-Worship-Extension':file.name.split('.').pop().toLowerCase(),'Content-Type':'application/octet-stream'},body:file});if(!r.ok)throw Error((await r.json()).error);let a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=file.name.replace(/\\.[^.]+$/,'')+(r.headers.get('X-Worship-Extension')||'.mxl');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);s.textContent='저장 완료. Worship Studio에서 변환 파일을 불러오세요.'}catch(e){s.textContent=e.message;d.hidden=false}finally{b.disabled=false}}</script></html>"""
         self.reply(200, html.encode(), "text/html; charset=utf-8", auth_cors=False)
     def do_POST(self):
         if self.path == "/pair":
@@ -148,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.error(403, "연결이 만료되었거나 허용하지 않는 접속입니다.")
         if self.path == "/status":
-            return self.reply(200, json.dumps({"ready": bool(ENGINE), "busy": LOCK.locked(), "engine": "Audiveris", "version": "1.1"}).encode())
+            return self.reply(200, json.dumps({"ready": bool(ENGINE), "busy": LOCK.locked(), "engine": "Audiveris", "version": "1.2"}).encode())
         if self.path != "/convert":
             return self.error(404, "Not found")
         try:
