@@ -35,32 +35,104 @@ const ScoreWorkshop=(()=>{
  }
  return {labels,combos,four,chordChart,midi};
 })();
-let scoreInput=null,scoreInputName="",scoreResult=null,scoreChords=[];
+let scoreInput=null,scoreInputName="",scoreResult=null,scoreChords=[],workshopLoading=false,workshopSaving=false,workshopInputLabel="",workshopPreviewState=null;
+function workshopBusy(){return workshopLoading||workshopSaving||omrBusy}
+function workshopNotice(text,error=false){$("workshopSummary").textContent=text;$("workshopSummary").classList.toggle("error",error)}
+function workshopStopPreview(){
+ let p=workshopPreviewState;if(!p)return;workshopPreviewState=null;clearTimeout(p.timer);for(let n of p.nodes)try{n.stop()}catch{}if(p.gain)try{p.gain.disconnect()}catch{}updateWork--;
+ $("workshopPreview").textContent="미리 듣기 (12초)";
+}
+async function workshopPreview(){
+ if(workshopPreviewState){workshopStopPreview();return}
+ if(!scoreResult||workshopBusy())return;if(playing)return toast("현재 재생을 먼저 정지해 주세요.");
+ const source=scoreResult,p={nodes:[],gain:null,timer:null};workshopPreviewState=p;updateWork++;
+ $("workshopPreview").textContent="정지";
+ try{
+  let bank=defaultBank();await audioReady();await loadFont(bank);if(workshopPreviewState!==p)return;
+  if(playing||scoreResult!==source){workshopStopPreview();return}
+  const begin=source.notes.reduce((v,n)=>Math.min(v,n.start),Infinity),end=Math.min(source.duration,begin+12);
+  if(!Number.isFinite(begin)||end<=begin)throw Error("미리 들을 음표가 없습니다.");
+  let ns=source.notes.filter(n=>n.start<end&&n.end>begin);
+  if(ns.length>1500)throw Error("음표가 많습니다. 저장 후 일반 플레이어에서 재생하세요.");
+  p.gain=ctx.createGain();p.gain.gain.value=.7;p.gain.connect(master);
+  let t=ctx.currentTime+.08;
+  for(let n of ns){let when=t+Math.max(0,n.start-begin),d=Math.min(n.end,end)-Math.max(n.start,begin);if(d>0)p.nodes.push(...sound(ctx,p.gain,n,when,d,{bank,patch:"auto"},0))}
+  p.timer=setTimeout(()=>{if(workshopPreviewState===p)workshopStopPreview()},(end-begin+.35)*1000);
+ }catch(e){if(workshopPreviewState===p){workshopStopPreview();toast("미리 듣기 실패: "+e.message)}}
+}
 function scoreWorkshopDraw(){
- const src=scoreInput,mode=$("workshopMode").value;scoreResult=null;scoreChords=[];$("workshopWarning").textContent="";$("workshopSummary").textContent=src?scoreInputName+" · "+src.channels.length+"채널 · "+fmt(src.duration):"MusicXML, MXL 또는 MIDI 파일을 선택하세요.";
+ workshopStopPreview();
+ const src=scoreInput,mode=$("workshopMode").value,busy=workshopBusy();scoreResult=null;scoreChords=[];$("workshopWarning").textContent="";
+ $("workshopDropTitle").textContent=workshopInputLabel||"악보 파일을 선택하세요";
+ $("workshopFileLabel").textContent=workshopInputLabel?"PDF, 사진, MusicXML, MXL, MIDI · 다른 파일로 교체 가능":"PDF, 사진, MusicXML, MXL, MIDI · 최대 30MB";
+ $("workshopPick").textContent=workshopInputLabel?"파일 변경":"파일 선택";$("workshopPick").disabled=busy;$("workshopFile").disabled=busy;$("workshopClose").disabled=busy;
+ $("workshopScan").classList.toggle("hide",!omrFile);$("workshopResult").classList.toggle("hide",!src);$("workshopFooter").classList.toggle("hide",!src);
  $("workshopParts").classList.toggle("hide",mode!=="four");
- if(src)try{scoreResult=mode==="four"?ScoreWorkshop.four(src,[...$("workshopParts").querySelectorAll("select[data-part]")].map(e=>+e.value)):src;$("workshopWarning").textContent=[scoreResult.method,...(src.warnings||[]),"MIDI 내보내기는 실제 재생 시간을 유지하며 템포를 하나로 정규화합니다."].filter(Boolean).join(" · ");scoreChords=ScoreWorkshop.chordChart(scoreResult)}catch(e){$("workshopWarning").textContent=e.message;scoreChords=ScoreWorkshop.chordChart(src)}
- $("workshopDownload").disabled=!scoreResult||!reviewCanExport();$("workshopRegister").disabled=!scoreResult||!reviewCanExport();$("workshopChordDownload").disabled=!scoreChords.length||!reviewCanExport();
- $("workshopChords").innerHTML=scoreChords.length?scoreChords.slice(0,80).map(x=>'<div><small>'+fmt(x.start)+'–'+fmt(x.end)+'</small><b>'+esc(x.chord)+'</b></div>').join("")+(scoreChords.length>80?'<p class="muted">전체 '+scoreChords.length+'개 구간은 CSV 파일에서 확인하세요.</p>':""):'<p class="muted">악보를 불러오면 동시에 연주되는 음으로 코드 후보를 분석합니다.</p>';
+ if(src){
+  $("workshopResultName").textContent=scoreInputName;$("workshopResultStats").textContent=src.channels.length+"개 악기 채널 · "+fmt(src.duration)+" · "+src.notes.length+"개 음표";
+  try{scoreResult=mode==="four"?ScoreWorkshop.four(src,[...$("workshopParts").querySelectorAll("select[data-part]")].map(e=>+e.value)):src;
+   $("workshopWarning").textContent=[scoreResult.method,...(src.warnings||[])].filter(Boolean).join(" · ");
+  }catch(e){$("workshopWarning").textContent=e.message}
+  if($("workshopAdvanced").open)try{scoreChords=ScoreWorkshop.chordChart(scoreResult||src)}catch{}
+ }
+ $("workshopMode").disabled=busy;
+ let canSave=!!scoreResult&&reviewCanExport()&&!busy;
+ $("workshopDownload").disabled=!canSave;$("workshopRegister").disabled=!canSave;$("workshopPlay").disabled=!canSave;$("workshopPreview").disabled=!scoreResult||busy;$("workshopChordDownload").disabled=!scoreChords.length||!reviewCanExport()||busy;
+ $("workshopChords").innerHTML=scoreChords.length?scoreChords.slice(0,80).map(x=>'<div><small>'+fmt(x.start)+'–'+fmt(x.end)+'</small><b>'+esc(x.chord)+'</b></div>').join("")+(scoreChords.length>80?'<p class="muted">전체 '+scoreChords.length+'개 구간은 CSV 파일에서 확인하세요.</p>':""):'<p class="muted">분석할 음표가 없습니다.</p>';
+ let step=canSave?3:(src||omrFile||workshopLoading?2:1);
+ for(let i=1;i<=3;i++){let el=$("workshopStep"+i);el.classList.toggle("active",i===step);el.classList.toggle("done",i<step);if(i===step)el.setAttribute("aria-current","step");else el.removeAttribute("aria-current")}
 }
 async function scoreWorkshopRead(file,fromOMR=false){
  if(!file)return false;try{if(file.size>30*1024*1024)throw Error("최대 30 MB까지 지원합니다.");let b=await file.arrayBuffer(),src;
  if(/\.mxl$/i.test(file.name)){let list=WorshipZip.entries(b).filter(e=>!e.name.startsWith("META-INF/")),valid=[];for(let e of list){try{valid.push(xmlParse(new TextDecoder().decode(await WorshipZip.read(b,e))))}catch{}}if(valid.length!==1)throw Error("MXL에 하나의 score-partwise 악보가 있어야 합니다.");src=valid[0]}
  else if(/\.(xml|musicxml)$/i.test(file.name))src=xmlParse(new TextDecoder().decode(b));
  else if(/\.midi?$/i.test(file.name))src=midiParse(b);
- else throw Error("PDF·사진은 표시만 지원합니다. 악보 인식 도구에서 MusicXML로 변환한 뒤 업로드해 주세요.");
- if(src.notes.length>100000)throw Error("음표 10만 개 이하 악보를 사용해 주세요.");scoreInputName=file.name.replace(/\.[^.]+$/,"");reviewLoad(src,fromOMR);scoreWorkshopDraw();return true;
- }catch(e){$("workshopWarning").textContent=e.message;return false}
+ else throw Error("지원하지 않는 파일입니다.");
+ if(!src.notes?.length)throw Error("재생할 음표를 찾지 못했습니다.");if(src.notes.length>100000)throw Error("음표 10만 개 이하 악보를 사용해 주세요.");
+ scoreInputName=file.name.replace(/\.[^.]+$/,"");reviewLoad(src,fromOMR);scoreWorkshopDraw();workshopNotice(fromOMR?"악보 인식 완료 · 미리 듣고 원본과 비교해 주세요.":"파일 읽기 완료 · 바로 미리 듣거나 저장할 수 있습니다.");return true;
+ }catch(e){workshopNotice(e.message,true);$("workshopWarning").textContent=e.message;return false}
 }
-function scoreWorkshopOpen(useCurrent){omrReset();scoreInputName=useCurrent?title(selected):"";reviewLoad(useCurrent?parsed:null,false);if(useCurrent){let v=visuals[selected]||visuals[hymnDisplayId()];if(v?.blob)omrSetFile(new File([v.blob],v.name,{type:v.mime}));}$("workshopMode").value="original";$("scoreWorkshop").classList.remove("hide");scoreWorkshopDraw()}
+function workshopResetOptions(){
+ $("workshopMode").value="original";$("workshopAdvanced").open=false;$("scoreReview").open=false;
+}
+function scoreWorkshopOpen(useCurrent){
+ if(workshopBusy())return;workshopStopPreview();omrReset();workshopResetOptions();scoreInputName=useCurrent?title(selected):"";workshopInputLabel=useCurrent&&parsed?(current()?.filename||scoreInputName):"";reviewLoad(useCurrent?parsed:null,false);
+ if(useCurrent){let v=visuals[selected]||visuals[hymnDisplayId()];if(v?.blob){let f=new File([v.blob],v.name,{type:v.mime});if(parsed){if(/\.(pdf|png|jpe?g)$/i.test(f.name))omrSource=f;}else if(omrSetFile(f)){workshopInputLabel=f.name;}}}
+ $("scoreWorkshop").classList.remove("hide");workshopNotice(scoreInput?"현재 반주를 불러왔습니다.":omrFile?"악보를 확인하고 자동 변환을 눌러 주세요.":"파일을 선택하면 형식을 자동으로 확인합니다.");scoreWorkshopDraw();$("scoreWorkshop").querySelector(".workshop-simple").scrollTop=0;$("workshopPick").focus({preventScroll:true});
+}
+async function workshopSelectFile(file){
+ if(!file||workshopBusy())return;
+ if(file.size>30*1024*1024)return workshopNotice("30MB 이하 파일을 선택해 주세요.",true);
+ let scan=/\.(pdf|png|jpe?g|tiff?)$/i.test(file.name),direct=/\.(xml|musicxml|mxl|midi?)$/i.test(file.name);
+ if(!scan&&!direct)return workshopNotice("PDF, PNG, JPG, TIFF, MusicXML, MXL, MIDI 파일을 선택해 주세요.",true);
+ workshopStopPreview();omrReset();workshopResetOptions();scoreInputName="";workshopInputLabel=file.name;reviewLoad(null,false);
+ if(scan){if(omrSetFile(file)){workshopNotice("사진·PDF 악보를 선택했습니다. Mac 연결 후 자동 변환하세요.");if(!$("omrToken").value.trim())$("workshopConnection").open=true;}scoreWorkshopDraw();return}
+ workshopLoading=true;updateWork++;workshopNotice("음표를 읽는 중입니다…");scoreWorkshopDraw();
+ try{await scoreWorkshopRead(file)}finally{workshopLoading=false;updateWork--;scoreWorkshopDraw()}
+}
 function initScoreWorkshop(){
- $("scoreConvert").onclick=()=>scoreWorkshopOpen(true);$("scoreConvertLibrary").onclick=()=>scoreWorkshopOpen(false);$("workshopClose").onclick=()=>{if(omrBusy)return toast("악보 인식이 끝난 뒤 닫아 주세요.");omrReset();$("scoreWorkshop").classList.add("hide")};initScoreReview();
+ $("scoreConvert").onclick=()=>scoreWorkshopOpen(true);$("scoreConvertLibrary").onclick=()=>scoreWorkshopOpen(false);
+ $("workshopClose").onclick=()=>{if(workshopBusy())return toast("작업이 끝난 뒤 닫아 주세요.");workshopStopPreview();omrReset();$("scoreWorkshop").classList.add("hide")};initScoreReview();
  $("workshopParts").innerHTML='<label>악기 조합<select id="workshopCombo"><option value="strings">현악 4중주</option><option value="choir">성가대</option><option value="organ">교회 오르간</option><option value="woodwind">목관 4중주</option><option value="mixed">혼합 앙상블</option></select></label>'+ScoreWorkshop.labels.map((name,i)=>'<label>'+name+'<select data-part="'+i+'">'+gmNames.map((g,p)=>'<option value="'+p+'"'+(p===ScoreWorkshop.combos.strings[i]?' selected':'')+'>'+esc(g)+'</option>').join("")+'</select></label>').join("");
  $("workshopCombo").onchange=e=>{[...$("workshopParts").querySelectorAll("[data-part]")].forEach((x,i)=>x.value=ScoreWorkshop.combos[e.target.value][i]);scoreWorkshopDraw()};
  $("workshopParts").querySelectorAll("[data-part]").forEach(e=>e.onchange=scoreWorkshopDraw);$("workshopMode").onchange=scoreWorkshopDraw;
- $("workshopFile").onchange=e=>{let f=e.target.files[0];e.target.value="";omrSource=null;scoreWorkshopRead(f)};
+ $("workshopAdvanced").ontoggle=()=>{if($("workshopAdvanced").open)scoreWorkshopDraw()};
+ $("workshopPick").onclick=()=>$("workshopFile").click();
+ $("workshopFile").onchange=e=>{let f=e.target.files[0];e.target.value="";workshopSelectFile(f)};
+ let drop=$("workshopDrop");drop.ondragover=e=>{e.preventDefault();if(!workshopBusy())drop.classList.add("dragover")};drop.ondragleave=()=>drop.classList.remove("dragover");drop.ondrop=e=>{e.preventDefault();drop.classList.remove("dragover");if(e.dataTransfer.files.length)workshopSelectFile(e.dataTransfer.files[0])};
+ $("workshopPreview").onclick=workshopPreview;
  let fileName=()=>scoreInputName+($("workshopMode").value==="four"?" - 4부":" - MIDI")+".mid";
  $("workshopDownload").onclick=()=>{if(scoreResult&&reviewCanExport())try{download(new Blob([ScoreWorkshop.midi(scoreResult)],{type:"audio/midi"}),fileName())}catch(e){toast(e.message)}};
  $("workshopChordDownload").onclick=()=>{if(scoreChords.length&&reviewCanExport())download(new Blob(["\ufeff시작(초),끝(초),코드 후보\n"+scoreChords.map(x=>x.start.toFixed(3)+","+x.end.toFixed(3)+',"'+x.chord+'"').join("\n")],{type:"text/csv;charset=utf-8"}),scoreInputName+" - 코드.csv")};
- $("workshopRegister").onclick=async()=>{if(!scoreResult||!reviewCanExport())return;if(playing)return toast("재생을 정지한 뒤 등록하세요.");try{let filename=fileName(),id=uid(),blob=new Blob([ScoreWorkshop.midi(scoreResult)],{type:"audio/midi"}),s={id,filename,name:filename.replace(/\.mid$/,""),format:"midi",blob};await put("songs",id,s);songs[id]=s;let original=omrRegisteredOriginal();if(original){let v={id,name:original.name,mime:original.type,blob:original};await put("visuals",id,v);visuals[id]=v;}omrReset();$("scoreWorkshop").classList.add("hide");if(page!=="midi")go("midi");await choose(id);updateSpace();toast("MIDI·악보 라이브러리에 새 파일로 저장했습니다.")}catch(e){toast("등록 실패: "+e.message)}};
+ const register=async(andPlay)=>{
+  if(!scoreResult||!reviewCanExport()||workshopBusy())return;if(playing)return toast("현재 재생을 정지한 뒤 등록하세요.");
+  workshopStopPreview();let filename=fileName(),result=scoreResult,original=omrRegisteredOriginal();workshopSaving=true;updateWork++;scoreWorkshopDraw();workshopNotice("반주를 저장하는 중입니다…");
+  try{
+   if(andPlay)await audioReady();
+   let id=uid(),blob=new Blob([ScoreWorkshop.midi(result)],{type:"audio/midi"}),s={id,filename,name:filename.replace(/\.mid$/,""),format:"midi",blob},v=original?{id,name:original.name,mime:original.type,blob:original}:null;
+   await new Promise((resolve,reject)=>{let tx=db.transaction(v?["songs","visuals"]:["songs"],"readwrite");tx.objectStore("songs").put(s,id);if(v)tx.objectStore("visuals").put(v,id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error("저장 실패"))});
+   songs[id]=s;if(v)visuals[id]=v;omrReset();$("scoreWorkshop").classList.add("hide");if(page!=="midi")go("midi");uiPane("stage");await choose(id);updateSpace();toast("새 반주를 저장했습니다.");if(andPlay&&selected===id&&parsed&&!playing)await start();
+  }catch(e){workshopNotice("등록 실패: "+e.message,true);toast("등록 실패: "+e.message)}finally{workshopSaving=false;updateWork--;if(!$("scoreWorkshop").classList.contains("hide"))scoreWorkshopDraw()}
+ };
+ $("workshopRegister").onclick=()=>register(false);$("workshopPlay").onclick=()=>register(true);
 }

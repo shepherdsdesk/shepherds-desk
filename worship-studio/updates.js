@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.3",date:"2026-12-28",title:"쉬운 악보 변환 센터",changes:["파일 형식 자동 판별 및 3단계 안내","12초 미리 듣기·저장 후 재생","전문 편집 기능 분리"]},
  {version:"3.0.2",date:"2026-12-28",title:"노래방형 자동 자막",changes:["재생 위치에 맞춘 가사 자동 전환 및 색상 진행","등록 가사 예상 싱크와 곡별 싱크 보정","외부 예배 화면 자막 진행 연동","설치형 앱 아이콘 갱신 감지 개선"]},
  {version:"3.0.1",date:"2026-12-28",title:"Modern Worship 브랜드 아이콘",changes:["네이비·민트 파형 로고","앱 아이콘과 파비콘 통일","기존 반주 및 설정 유지"]},
  {version:"3.0.0",date:"2026-12-28",title:"예배 반주 중심 UI 전면 개편",changes:["곡 목록 및 기기별 화면 최적화","관리 기능 분리·장 번호 키패드","외부 가사·원본 악보 화면"]},
@@ -24,7 +25,7 @@
  const compare=(a,b)=>{let aa=a.split(".").map(Number),bb=b.split(".").map(Number);for(let i=0;i<3;i++){let diff=(aa[i]||0)-(bb[i]||0);if(diff)return diff}return 0};
  const valid=v=>typeof v==="string"&&/^\d+\.\d+\.\d+$/.test(v);
  const time=t=>new Date(t).toLocaleString("ko-KR",{hour12:false});
- const busy=()=>playing||held.size>0||updateWork>0||updateWrites>0||!db||!$("dialog").classList.contains("hide");
+ const busy=()=>playing||held.size>0||updateWork>0||updateWrites>0||!db||!$("dialog").classList.contains("hide")||!$("scoreWorkshop").classList.contains("hide");
  let reg=null,latest=null,history=fallback,waitingVersion=null,activeVersion=null,checking=false,applying=false,booted=false,networkOK=false,checked=null,noticeKind="",timer=null,lastCheck=0,errorText="",shownVersion=null,applyTimer=null;
  const versionOf=worker=>new Promise(resolve=>{
   if(!worker)return resolve(null);let ch=new MessageChannel(),timeout=setTimeout(()=>{ch.port1.close();resolve(null)},1200);

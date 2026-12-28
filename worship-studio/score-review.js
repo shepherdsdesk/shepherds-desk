@@ -6,7 +6,7 @@ const reviewClone=s=>s?JSON.parse(JSON.stringify(s)):null;
 function reviewCanExport(){return !reviewRequired||reviewApproved}
 function reviewLoad(source,requiresReview){
  scoreInput=reviewClone(source);reviewOriginal=reviewClone(source);reviewRequired=!!requiresReview;reviewApproved=false;reviewUndo=[];reviewPage=0;
- $("reviewFilter").value="all";$("reviewConfirm").checked=false;if(requiresReview)$("scoreReview").open=true;
+ $("reviewFilter").value="all";$("reviewConfirm").checked=false;$("scoreReview").open=false;
  reviewDraw();
 }
 function reviewGroups(){return [...new Set((scoreInput?.notes||[]).map(n=>String(n.voice??"CH "+(n.ch+1))))]}
@@ -43,14 +43,14 @@ async function reviewListen(key){
 }
 function omrReset(){
  if(omrObjectURL)URL.revokeObjectURL(omrObjectURL);omrObjectURL=null;omrFile=null;omrSource=null;omrMusicXML=null;
- $("omrFileName").textContent="선택한 파일 없음";$("omrPreview").innerHTML="";$("omrPreview").classList.add("hide");$("omrRecognize").disabled=true;$("omrXMLSave").disabled=true;$("omrStatus").textContent="연결 대기";
+ $("omrFileName").textContent="선택한 파일 없음";$("omrPreview").innerHTML="";$("omrPreview").classList.add("hide");$("omrRecognize").disabled=true;$("omrXMLSave").disabled=true;$("omrStatus").textContent="연결 대기";$("omrConnectionBadge").textContent="연결 확인 필요";$("workshopConnection").open=false;
 }
 function omrSetFile(file){
  if(!file)return;if(file.size>30*1024*1024)return toast("30 MB 이하 파일을 선택하세요.");
  let ext=file.name.split(".").pop().toLowerCase();if(!["pdf","png","jpg","jpeg","tif","tiff"].includes(ext))return toast("PDF·PNG·JPG·TIFF만 지원합니다. WEBP는 PNG로 변환해 주세요.");
  omrFile=file;omrMusicXML=null;$("omrXMLSave").disabled=true;$("omrFileName").textContent=file.name+" · "+(file.size/1024/1024).toFixed(1)+" MB";
  if(omrObjectURL)URL.revokeObjectURL(omrObjectURL);omrObjectURL=URL.createObjectURL(file);
- let preview=$("omrPreview");preview.classList.remove("hide");preview.innerHTML=ext==="pdf"?'<iframe title="원본 PDF 미리보기" src="'+omrObjectURL+'"></iframe>':["png","jpg","jpeg"].includes(ext)?'<img alt="원본 악보 미리보기" src="'+omrObjectURL+'">':'<p class="muted">TIFF 미리보기는 지원하지 않습니다.</p>';$( "omrRecognize").disabled=false;
+ let preview=$("omrPreview");preview.classList.remove("hide");preview.innerHTML=ext==="pdf"?'<iframe title="원본 PDF 미리보기" src="'+omrObjectURL+'"></iframe>':["png","jpg","jpeg"].includes(ext)?'<img alt="원본 악보 미리보기" src="'+omrObjectURL+'">':'<p class="muted">TIFF 미리보기는 지원하지 않습니다.</p>';$( "omrRecognize").disabled=false;return true;
 }
 async function omrFetch(path,extra={}){
  let token=$("omrToken").value.trim();if(!token)throw Error("로컬 연결 도구 터미널에 표시된 연결 코드를 입력하세요.");
@@ -59,16 +59,15 @@ async function omrFetch(path,extra={}){
  catch(e){if(e instanceof TypeError||e.name==="AbortError")throw Error("로컬 연결에 실패했습니다. 연결 도구 실행 및 브라우저 로컬 네트워크 권한을 확인하거나 직접 변환 페이지를 사용하세요.");throw e}finally{clearTimeout(timer)}
 }
 async function omrRecognize(){
- if(!omrFile||omrBusy)return;omrBusy=true;updateWork++;let source=omrFile;for(let id of ["omrRecognize","omrFile","omrConnect","workshopFile","workshopClose","workshopDownload","workshopRegister"])$(id).disabled=true;
+ if(!omrFile||workshopBusy())return;if(!$("omrToken").value.trim()){$("workshopConnection").open=true;$("omrStatus").textContent="Mac 연결 코드를 먼저 입력해 주세요.";$("omrToken").focus();return}omrBusy=true;updateWork++;let source=omrFile;for(let id of ["omrRecognize","omrConnect","omrToken"])$(id).disabled=true;scoreWorkshopDraw();
  $("omrStatus").textContent="악보 인식 중 · 페이지 수에 따라 최대 5분 정도 걸립니다.";
  try{let {data,ext}=await omrFetch("/convert",{headers:{"Content-Type":"application/octet-stream","X-Worship-Extension":source.name.split(".").pop().toLowerCase()},body:source});if(![".mxl",".xml",".musicxml"].includes(ext))throw Error("MusicXML 결과 형식을 확인할 수 없습니다.");
- let f=new File([data],source.name.replace(/\.[^.]+$/,"")+ext,{type:"application/octet-stream"});if(!await scoreWorkshopRead(f,true))throw Error($("workshopWarning").textContent||"인식 결과를 읽지 못했습니다.");omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrStatus").textContent="인식 완료 · 음표와 성부를 검토한 뒤 MIDI로 저장하세요.";$("scoreReview").scrollIntoView({block:"start",behavior:"smooth"});
- }catch(e){$("omrStatus").textContent=e.message}finally{omrBusy=false;updateWork--;for(let id of ["omrRecognize","omrFile","omrConnect","workshopFile","workshopClose"])$(id).disabled=false;scoreWorkshopDraw()}
+ let f=new File([data],source.name.replace(/\.[^.]+$/,"")+ext,{type:"application/octet-stream"});if(!await scoreWorkshopRead(f,true))throw Error($("workshopWarning").textContent||"인식 결과를 읽지 못했습니다.");omrSource=source;omrMusicXML=f;$("omrXMLSave").disabled=false;$("omrStatus").textContent="인식 완료 · 음표와 성부를 검토한 뒤 MIDI로 저장하세요.";$("omrConnectionBadge").textContent="연결 완료";$("workshopConnection").open=false;$("workshopResult").scrollIntoView({block:"nearest",behavior:"smooth"});
+ }catch(e){$("omrStatus").textContent=e.message;$("workshopConnection").open=true}finally{omrBusy=false;updateWork--;for(let id of ["omrRecognize","omrConnect","omrToken"])$(id).disabled=false;scoreWorkshopDraw()}
 }
 function omrRegisteredOriginal(){if(!omrSource)return null;let ext=omrSource.name.split(".").pop().toLowerCase(),type={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg"}[ext];return type?new File([omrSource],omrSource.name,{type}):null}
 function initScoreReview(){
- $("omrFile").onchange=e=>{let f=e.target.files[0];e.target.value="";omrSetFile(f)};
- $("omrConnect").onclick=async()=>{try{$("omrStatus").textContent="연결 확인 중";let x=await omrFetch("/status");$("omrStatus").textContent=x.ready?(x.busy?"인식 작업 중":"Audiveris 연결 완료"):"Audiveris를 설치한 뒤 로컬 연결 도구를 다시 실행하세요."}catch(e){$("omrStatus").textContent=e.message}};
+ $("omrConnect").onclick=async()=>{if(workshopBusy())return;let file=omrFile;try{$("omrConnect").disabled=true;$("omrStatus").textContent="연결 확인 중";let x=await omrFetch("/status");if(file!==omrFile)return;$("omrStatus").textContent=x.ready?(x.busy?"인식 작업 중":"연결 완료 · 악보 자동 변환을 누르세요."):"Audiveris를 설치한 뒤 로컬 연결 도구를 다시 실행하세요.";$("omrConnectionBadge").textContent=x.ready?"연결 완료":"연결 필요";if(x.ready&&!x.busy)$("workshopConnection").open=false}catch(e){if(file===omrFile){$("omrStatus").textContent=e.message;$("omrConnectionBadge").textContent="연결 실패"}}finally{$("omrConnect").disabled=omrBusy}};
  $("omrRecognize").onclick=omrRecognize;$("omrXMLSave").onclick=()=>{if(omrMusicXML)download(omrMusicXML,omrMusicXML.name)};
  $("reviewFilter").onchange=()=>{reviewPage=0;reviewDraw()};$("reviewPrev").onclick=()=>{reviewPage--;reviewDraw()};$("reviewNext").onclick=()=>{reviewPage++;reviewDraw()};$("reviewConfirm").onchange=e=>{reviewApproved=e.target.checked;scoreWorkshopDraw()};
  $("reviewUndo").onclick=()=>{if(reviewUndo.length){scoreInput=reviewUndo.pop();reviewApproved=false;reviewDraw();scoreWorkshopDraw()}};
