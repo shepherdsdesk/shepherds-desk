@@ -2,6 +2,7 @@
 (()=>{
  const current=document.querySelector('meta[name="worship-version"]').content;
  const fallback=[
+ {version:"3.0.6",date:"2026-12-28",title:"Mac 연결 도구 버전 확인",changes:["변환 전 구버전 차단","연결 성공과 인식 실패 구분","최신 연결 도구 다운로드 안내"]},
  {version:"3.0.5",date:"2026-12-28",title:"작은 악보 인식 개선",changes:["작은 JPG·PNG 자동 확대","인식 재시도 및 오류 진단","연결 도구 1.2"]},
  {version:"3.0.4",date:"2026-12-28",title:"Mac 악보 자동 연결",changes:["더블클릭 연결 도구 ZIP 제공","연결 승인으로 자동 연결·변환","기존 코드 설정은 문제 해결 메뉴로 이동"]},
  {version:"3.0.3",date:"2026-12-28",title:"쉬운 악보 변환 센터",changes:["파일 형식 자동 판별 및 3단계 안내","12초 미리 듣기·저장 후 재생","전문 편집 기능 분리"]},
