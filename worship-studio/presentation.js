@@ -114,9 +114,9 @@ function renderScore(p=position,force=false){
 function drawStage(force=false){
  if(!$("lyricCurrent"))return;
  if(lastStageSong!==selected||lastStageParsed!==parsed){if(lastStageSong!==selected){manualLyricIndex=0;lyricAllOpen=false;$("lyricAllToggle").textContent="전체 가사";$("lyricEditor").classList.add("hide");if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}}lastStageSong=selected;lastStageParsed=parsed;lyricRenderKey=scoreRenderKey="";let ch=parsed?.channels.filter(c=>c.ch!==9)||[];$("scoreChannel").innerHTML=ch.map(c=>'<option value="'+c.ch+'">CH '+(c.ch+1)+' · '+esc(c.name||gmNames[c.program])+'</option>').join("");drawArrangement();force=true}
- $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);drawAuditDetail();drawLyricImportGuide();
+ $("stageTitle").textContent=title(selected);renderLyrics(position,force);renderScore(position,force);drawAuditDetail();drawLyricImportGuide();uiProjectionSend();
 }
-function syncStage(p){renderLyrics(p);if(stageMode!=="lyrics")renderScore(p)}
+function syncStage(p){renderLyrics(p);if(stageMode!=="lyrics")renderScore(p);uiProjectionSend()}
 function setStageMode(mode){stageMode=mode;for(let b of $("stageModes").querySelectorAll("button"))b.classList.toggle("active",b.dataset.stage===mode);$("lyricPane").classList.toggle("hide",mode==="score");$("scorePane").classList.toggle("hide",mode==="lyrics");drawStage(true)}
 function initPresentation(){
  $("lyricImportNow").onclick=()=>{if(hymnDisplayId())$("hymnAssetsFile").click();else {editLyrics();$("lyricFile").click()}};$("lyricAllToggle").onclick=()=>{lyricAllOpen=!lyricAllOpen;$("lyricAllToggle").textContent=lyricAllOpen?"전체 가사 닫기":"전체 가사";renderLyrics(position,true)};
