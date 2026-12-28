@@ -97,8 +97,33 @@ async function importLyricBatch(files){
 }
 function decodeLyricText(bytes){try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{return new TextDecoder("euc-kr").decode(bytes)}}
 function seekTo(t){if(!parsed)return;let was=playing,cycle=session?.cycle||hymnCycle||1;kill();position=clamp(t,range().start,range().end);refreshControls();if(was)playCycle(position,cycle)}
+let stageSATB={id:"",source:null,model:null,index:0,original:false,error:""};
+function stageSATBRender(file,force=false){
+ const song=current(),legacy=!song?.satbScore&&/ - 자동 4부\.mid$/i.test(song?.filename||"")&&parsed?.channels.length===4;
+ const meta=song?.satbScore||(legacy?{version:1,meter:"4/4"}:null), controls=$("stageSATBControls");
+ if(!meta||!parsed){controls.classList.add("hide");stageSATB.id="";return false}
+ if(stageSATB.id!==selected||stageSATB.source!==parsed){
+  stageSATB={id:selected,source:parsed,model:null,index:0,original:false,error:""};
+  try{let src={...parsed,channels:[...parsed.channels].sort((a,b)=>a.ch-b.ch).map((c,i)=>({...c,name:ScoreWorkshop.labels[i]})),harmonyKey:meta.key||ScoreWorkshop.inferKey(parsed.notes.filter(n=>n.ch===0)),scoreMeter:meta.scoreMeter};stageSATB.model=ScoreNotation.parse(ScoreWorkshop.fourXML(src,title(selected),meta.meter))}catch(e){stageSATB.error=e.message}
+ }
+ const st=stageSATB,box=$("scoreDisplay");if(!file)st.original=false;controls.classList.remove("hide");
+ $("stageSATBToggle").classList.toggle("hide",!file);$("stageSATBToggle").textContent=st.original?"4부 악보 보기":"원본 보기";
+ for(let id of ["stageSATBPrev","stageSATBNext","stageSATBPrint","stageSATBFull"])$(id).classList.toggle("hide",st.original);
+ if(st.original&&file){$("stageSATBPage").textContent="원본 악보";return false}
+ if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}
+ $("scoreChannel").classList.add("hide");$("removeScore").disabled=true;
+ if(!st.model){$("stageSATBPage").textContent="악보 표시 오류";box.textContent=st.error;$("stageSATBPrev").disabled=$("stageSATBNext").disabled=$("stageSATBPrint").disabled=$("stageSATBFull").disabled=true;return true}
+ let m=st.model,i=clamp(st.index,0,m.systems.length-1);st.index=i;
+ let key=selected+"|satb|"+i;
+ if(force||scoreRenderKey!==key){box.innerHTML=ScoreNotation.render(m,i);scoreRenderKey=key}
+ $("scoreCaption").textContent="자동 4부 악보 · "+(m.systems[i].start+1)+"–"+m.systems[i].end+"마디 · 검토용";
+ $("stageSATBPage").textContent=(i+1)+" / "+m.systems.length;$("stageSATBPrev").disabled=i===0;$("stageSATBNext").disabled=i===m.systems.length-1;$("stageSATBPrint").disabled=false;$("stageSATBFull").disabled=false;
+ return true;
+}
 function renderScore(p=position,force=false){
- let box=$("scoreDisplay"),file=visuals[selected]||visuals[hymnDisplayId()];if(file){if(scoreURLId!==selected||force&&!scoreURL){if(scoreURL)URL.revokeObjectURL(scoreURL);scoreURL=URL.createObjectURL(file.blob);scoreURLId=selected;box.innerHTML=file.mime==="application/pdf"?'<iframe title="등록 악보 PDF" src="'+scoreURL+'"></iframe>':'<img alt="등록 악보" src="'+scoreURL+'">'}$("scoreCaption").textContent=file.name+" · 원본 악보 (수동 페이지 이동)";$("removeScore").disabled=file.id!==selected;$("removeScore").title=file.id!==selected?"새찬송가 페이지에서 원본 악보를 관리하세요.":"";$("scoreChannel").classList.add("hide");return}
+ let box=$("scoreDisplay"),file=visuals[selected]||visuals[hymnDisplayId()];
+ if(stageSATBRender(file,force))return;
+if(file){if(scoreURLId!==selected||force&&!scoreURL){if(scoreURL)URL.revokeObjectURL(scoreURL);scoreURL=URL.createObjectURL(file.blob);scoreURLId=selected;box.innerHTML=file.mime==="application/pdf"?'<iframe title="등록 악보 PDF" src="'+scoreURL+'"></iframe>':'<img alt="등록 악보" src="'+scoreURL+'">'}$("scoreCaption").textContent=file.name+" · 원본 악보 (수동 페이지 이동)";$("removeScore").disabled=file.id!==selected;$("removeScore").title=file.id!==selected?"새찬송가 페이지에서 원본 악보를 관리하세요.":"";$("scoreChannel").classList.add("hide");return}
  if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}
  $("removeScore").disabled=true;$("scoreChannel").classList.toggle("hide",!parsed);if(!parsed){if(!force&&scoreRenderKey==="empty")return;scoreRenderKey="empty";box.innerHTML='<div class="score-empty">반주 파일을 선택하거나 원본 악보를 등록하세요.</div>';$("scoreCaption").textContent="악보 미등록";return}
  let channels=parsed.channels.filter(c=>c.ch!==9);if(!channels.length){box.innerHTML='<div class="score-empty">음높이가 있는 채널이 없습니다.</div>';return}
@@ -131,6 +156,11 @@ function initPresentation(){
  $("scoreUpload").onclick=()=>$("scoreFile").click();$("scoreFile").onchange=async e=>{let f=e.target.files[0],id=selected;e.target.value="";if(!f||id==="none")return;if(f.size>30*1024*1024)return toast("악보는 최대 30 MB까지 등록할 수 있습니다.");if(!/^(application\/pdf|image\/(png|jpeg|webp))$/.test(f.type))return toast("PDF·PNG·JPG·WEBP만 등록할 수 있습니다.");try{let v={id,name:f.name,mime:f.type,blob:f};await put("visuals",id,v);visuals[id]=v;if(scoreURL){URL.revokeObjectURL(scoreURL);scoreURL=null;scoreURLId=""}drawStage(true);toast("악보 등록 완료")}catch(e){toast(e.message)}};
  $("removeScore").onclick=async()=>{let id=selected;if(!visuals[id])return;let ok=await dialog('<h2>원본 악보 삭제</h2><p>등록한 악보 파일만 삭제합니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(ok){await del("visuals",id);delete visuals[id];drawStage(true)}};
  $("scoreChannel").onchange=()=>renderScore(position,true);
+ $("stageSATBPrev").onclick=()=>{stageSATB.index--;renderScore(position,true)};
+ $("stageSATBNext").onclick=()=>{stageSATB.index++;renderScore(position,true)};
+ $("stageSATBToggle").onclick=()=>{stageSATB.original=!stageSATB.original;scoreRenderKey="";renderScore(position,true)};
+ $("stageSATBPrint").onclick=()=>{if(stageSATB.model)try{ScoreNotation.print(stageSATB.model)}catch(e){toast(e.message)}};
+ $("stageSATBFull").onclick=()=>{if(stageSATB.model)try{ScoreNotation.print(stageSATB.model,false)}catch(e){toast(e.message)}};
  $("arrangementList").onclick=e=>{let b=e.target.closest("[data-arr]");if(b)chooseRecommended(b.dataset.arr)};
  $("userArrangements").onclick=async e=>{let b=e.target.closest("button");if(!b)return;let id=b.dataset.userArr||b.dataset.editArr||b.dataset.delArr,p=prefs.userArrangements?.find(x=>x.id===id);if(!p)return;if(b.dataset.userArr)applyArrangement(p);else if(b.dataset.editArr)openLayerEditor(p);else{let ok=await dialog('<h2>사용자 조합 삭제</h2><p>'+esc(p.name)+'을 삭제하시겠습니까? 이미 곡에 적용된 조합은 유지됩니다.</p><div class="row"><button data-cancel>취소</button><button data-ok class="danger">삭제</button></div>');if(ok){prefs.userArrangements=prefs.userArrangements.filter(x=>x.id!==id);save();drawArrangement()}}};
  $("newArrangement").onclick=()=>openLayerEditor();$("closeLayerEditor").onclick=()=>$("layerEditor").classList.add("hide");$("saveArrangement").onclick=saveLayerPreset;$("addLayer").onclick=()=>{if(draftLayers.length<3){draftLayers.push({bank:gmBank(),patch:"0:0",zone:"all",volume:35});renderLayers()}};
