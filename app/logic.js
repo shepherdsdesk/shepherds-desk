@@ -2903,7 +2903,8 @@ function migrate(s) {
   if (!Array.isArray(out.contacts)) out.contacts = [];
   for (const k of ['careSnooze', 'careAlerted']) if (!out[k] || typeof out[k] !== 'object') out[k] = {};
   out.settings.care = JSON.parse(JSON.stringify(require('./care.js').settings(out.settings)));
-  for (const k of ['careEvents']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['careEvents', 'obits']) if (!Array.isArray(out[k])) out[k] = [];
+  if (!out.obitConf || typeof out.obitConf !== 'object') out.obitConf = { routes: {}, halls: {} };   // 4.2: 부고 — 교구별 정차지·장례식장
   for (const k of ['careDone', 'msgSent']) if (!out[k] || typeof out[k] !== 'object') out[k] = {};
   for (const p of out.people) require('./care.js').migratePerson(p);
   out.settings.scripture = Object.assign({}, d.settings.scripture, out.settings.scripture || {});
@@ -3487,6 +3488,17 @@ function act(state, type, p = {}, h = {}) {
       if (p.personId && p.tag) { const pr = find('people', p.personId); if (pr) { const tg = new Set(pr.tags || []); tg.add(p.tag); pr.tags = [...tg]; } }
       return e; }
     case 'careEvent.delete': { state.careEvents = state.careEvents.filter(e => e.id !== p.id); return true; }
+    // 4.2: 부고 저장·삭제·설정 (부고 본문과 입력 칸을 그대로 보관)
+    case 'obit.save': { if (!Array.isArray(state.obits)) state.obits = []; const now = new Date(t).toISOString();
+      let o = p.id && state.obits.find(x => x.id === p.id);
+      if (!o) { o = { id: core.uid(), createdAt: now }; state.obits.unshift(o); }
+      Object.assign(o, { data: p.data || {}, text: String(p.text || ''), record: String(p.record || ''), date: p.date || o.date || core.ymd(t), title: String(p.title || ''), careEventIds: Array.isArray(p.careEventIds) ? p.careEventIds : (o.careEventIds || []), updatedAt: now });
+      return o; }
+    case 'obit.delete': { state.obits = (state.obits || []).filter(x => x.id !== p.id); return true; }
+    case 'obit.conf': { const c = state.obitConf && typeof state.obitConf === 'object' ? state.obitConf : { routes: {}, halls: {} };
+      if (p.routes) c.routes = Object.assign({}, c.routes, p.routes); if (p.halls) c.halls = Object.assign({}, c.halls, p.halls);
+      if (p.removeHall) { c.halls = Object.assign({}, c.halls); delete c.halls[p.removeHall]; }
+      state.obitConf = c; return c; }
     case 'msg.sent': { state.msgSent = Object.assign({}, state.msgSent); for (const x of p.items || []) {
         if (p.on === false) { delete state.msgSent[x.key]; continue; }
         state.msgSent[x.key] = t.toISOString();

@@ -1378,3 +1378,24 @@ body.sd-locked > *:not(#sdLock) { filter: blur(6px); }
 .lk-pad button:active { background: var(--accent); color: #fff; }
 .lk-forgot { border: none; background: none; color: var(--accent); font-size: 12.5px; font-weight: 600; } .lk-btns { display: grid; gap: 8px; margin-top: 10px; }
 .lk-box.shake { animation: lkShake .35s; } @keyframes lkShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+
+/* 4.2: 부고 작성 */
+.obit-list .obit-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.obit-list .obit-row small { display: block; color: var(--ink2); font-size: 12.5px; margin-top: 2px; }
+.obit-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.obit-form .card { margin-bottom: 14px; } .obit-form h2 em { font-style: normal; color: var(--gold, #a07a2c); font-size: 13px; margin-right: 6px; }
+.obit-form textarea { width: 100%; }
+.obit-side { position: sticky; top: 12px; }
+.ob-phone { border: 1px solid var(--line); border-radius: 28px; background: var(--card, #fff); padding: 14px 14px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.06); }
+.ob-phone-top { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 10px; font-size: 13px; color: var(--ink2); } .ob-phone-top b { color: var(--ink); font-size: 15px; }
+.ob-tabs { margin: 0 0 10px; } .ob-tabs button { flex: 1; }
+.ob-screen { background: var(--bg, #f6f4ee); border-radius: 18px; padding: 14px 12px; min-height: 420px; max-height: calc(100vh - 260px); overflow-y: auto; }
+.ob-bubble { max-width: 300px; margin-left: auto; background: #e9e9eb; color: #111; border-radius: 18px 18px 4px 18px; padding: 10px 13px; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.ob-meta { font-size: 12.5px; color: var(--ink2); padding: 8px 6px 0; min-height: 20px; }
+.ob-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .ob-actions button { height: 40px; }
+.ob-ev { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.ob-ev:first-of-type { border-top: 0; } .ob-ev > .seg, .ob-ev > .ob-stops { grid-column: 2; }
+.ob-stops { display: grid; gap: 6px; } .ob-stop { display: grid; grid-template-columns: 1fr 1fr 56px; gap: 6px; }
+.ob-kin { display: grid; gap: 6px; } .ob-kinrow { display: grid; grid-template-columns: 80px 1fr 90px 84px 56px; gap: 6px; }
+.ob-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+@media (max-width: 1100px) { .obit-grid { grid-template-columns: 1fr; } .obit-side { position: static; } .ob-kinrow { grid-template-columns: 1fr 1fr; } }

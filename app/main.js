@@ -1,3 +1,275 @@
+// ── 4.2: 부고 — 문자 읽기(AI 없이) · 공지 문자 만들기 · 교적 기록 만들기 ──
+const Obit = (() => {
+  const EVENTS = [['visit', '조문예배'], ['comfort', '위로예배'], ['coffin', '입관예배'], ['service', '천국환송예배']];
+  const EV_NAME = Object.fromEntries(EVENTS);
+  const RANKS = ['원로목사', '목사', '전도사', '은퇴장로', '원로장로', '시무장로', '장로', '명예권사', '은퇴권사', '원로권사', '시무권사', '권사', '안수집사', '서리집사', '집사', '권찰', '청년', '성도'];
+  const RELS = ['부친', '모친', '장인', '장모', '빙부', '빙모', '시부', '시모', '조부', '조모', '외조부', '외조모', '남편', '아내', '배우자', '아들', '딸', '형', '오빠', '누나', '언니', '남동생', '여동생', '동생', '형제', '자매', '사위', '며느리', '손자', '손녀', '조카', '숙부', '숙모', '고모', '이모', '외삼촌', '백부', '백모'];
+  const blank = () => ({ districts: [], form: 'deceased', dead: '', rank: '', member: '', memberRank: '', memberId: '', relation: '', kin: '', kinRows: [],
+    hall: '', room: '', noHall: false, events: EVENTS.map(([k]) => ({ k, when: '', ride: 'off', stops: [], text: '' })), leave: '', burial: '', notes: '', bio: {}, extra: '' });
+  const clean = s => String(s == null ? '' : s).replace(/\r/g, '').replace(/：/g, ':').replace(/[ \t\u00a0]+/g, ' ');
+  // 괄호 짝을 맞춰 가장 바깥 괄호 안을 꺼냄 (닫는 괄호가 빠진 문자도 받아 줌)
+  function outerParen(s) {
+    const i = s.indexOf('('); if (i < 0) return null; let d = 0;
+    for (let j = i; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')') { d--; if (!d) return { before: s.slice(0, i), inside: s.slice(i + 1, j), after: s.slice(j + 1) }; } }
+    const end = s.search(/\)?\s*소천/); return { before: s.slice(0, i), inside: s.slice(i + 1, end > i ? end : s.length).replace(/\)+$/, ''), after: '' };
+  }
+  const splitTop = s => { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && d <= 0) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
+  const rankOf = t => RANKS.find(r => t.endsWith(r)) || '';
+  function kinRow(t) {   // "이금자 권사 남편" · "딸 지윤경 권사(2교구)" · "정수경 집사(7교구) 모친"
+    let district = ''; t = t.replace(/\((\d+|청장년|연합)교구\)?/, (m, d) => { district = d + '교구'; return ''; }).replace(/\s+/g, ' ').trim();
+    const w = t.split(' '); let relation = '', pre = '';
+    if (RELS.includes(w[w.length - 1]) && w.length > 1) relation = w.pop(); else if (RELS.includes(w[0]) && w.length > 1) { relation = w.shift(); pre = 'front'; }
+    const rank = w.length > 1 && RANKS.includes(w[w.length - 1]) ? w.pop() : '';
+    return { name: w.join(' '), rank, relation, district, front: pre === 'front' };
+  }
+  const FRONT = ['아들', '딸', '사위', '며느리', '손자', '손녀'];
+  const kinText = rows => rows.filter(r => r.name || r.relation).map(r => (r.front != null ? r.front : FRONT.includes(r.relation)) ? [r.relation, r.name, r.rank].filter(Boolean).join(' ') + (r.district ? `(${r.district})` : '')
+    : [r.name, r.rank].filter(Boolean).join(' ') + (r.district ? `(${r.district})` : '') + (r.relation ? ' ' + r.relation : '')).join(', ');
+  function splitHall(t) {
+    t = t.trim(); const m = t.match(/\s*((?:특실|VIP실|특\s*\d+호|[가-힣A-Za-z]*\d+호실?|[가-힣]{1,4}실|호실\s*미정)(?:\s*\(\d+층\))?)$/i) || t.match(/\s*\((호실\s*미정|[^)]*\d+호[^)]*)\)$/);
+    if (!m) return { hall: t, room: '' }; let hall = t.slice(0, t.length - m[0].length).trim(), room = m[1].trim();
+    if (!hall) return { hall: t, room: '' }; return { hall, room };
+  }
+  const FIELD = /^[●•◆■▶\-]?\s*(무빈소|빈소|장례식장|조문예배|위로예배|입관예배|천국환송예배|발인예배|발인|장지)\s*:?\s*(.*)$/;
+  const RIDE = /^[-–•·]?\s*([가-힣A-Za-z0-9 ·()]{1,14}?)\s*:\s*((?:오전|오후|새벽|낮|밤)?\s*\d{1,2}(?::\d{2}|시)(?:\s*\d{1,2}\s*분)?(?:\s*\([^)]*\))?)\s*$/;
+  const BIO = /^[*※•-]?\s*(성명|출생일|생년월일|소천일|교회\s*등록|등록일|세례|입교|직분)\s*:\s*(.+)$/;
+  function parse(text) {
+    const d = blank(), notes = [], lines = clean(text).split('\n').map(x => x.trim());
+    let cur = null, inBus = false, titleDone = false;
+    for (let raw of lines) {
+      if (!raw) continue;
+      if (/^\d{4}-\d{2}$/.test(raw)) continue;
+      if (/^\([^)]*\)$/.test(raw)) continue;                             // (최종) 같은 메모 줄
+      raw = raw.replace(/^\((?:최종|수정|정정|재공지|변경)\)\s*/, '');
+      const h = raw.match(/^\[([^\]]*?)\s*訃告\s*\]\s*(.*)$/) || raw.match(/^\[([^\]]*?)\s*부고\s*\]\s*(.*)$/);
+      if (h) { d.districts = (h[1].match(/(\d+|청장년|연합)교구/g) || []); raw = h[2].trim(); if (!raw) continue; }
+      const b = raw.match(BIO); if (b) { const key = { 성명: 'name', 출생일: 'birth', 생년월일: 'birth', 소천일: 'death', 등록일: 'reg', 세례: 'baptism', 입교: 'confirm', 직분: 'rank' }[b[1].replace(/\s/g, '')] || (/등록/.test(b[1]) ? 'reg' : b[1]); d.bio[key] = b[2].trim(); continue; }
+      if (!titleDone && /소천|별세|召天/.test(raw) && !FIELD.test(raw)) { titleLine(d, raw); titleDone = true; continue; }
+      const f = raw.match(FIELD);
+      if (f) {
+        const k = f[1], v = f[2].trim(); inBus = false; cur = null;
+        if (k === '빈소' || k === '장례식장' || k === '무빈소') { const x = splitHall(v); d.hall = x.hall; d.room = x.room; d.noHall = k === '무빈소'; continue; }
+        if (k === '발인') { d.leave = v; continue; } if (k === '장지') { d.burial = v; continue; }
+        const key = k === '발인예배' ? 'service' : EVENTS.find(e => e[1] === k)[0]; cur = d.events.find(e => e.k === key); cur.when = v; continue;
+      }
+      if (cur) {
+        if (/^[-*※]?\s*차량\s*(시간|운행|안내)?\s*:?\s*$/.test(raw)) { inBus = true; continue; }
+        const r = raw.match(RIDE);
+        if (r && (inBus || /^[-–]/.test(raw) || /출발|역|경유|선교관|교회|공원|프라자/.test(r[1]))) { cur.ride = 'stops'; cur.stops.push({ stop: r[1].trim(), time: r[2].trim() }); continue; }
+        if (/개별\s*이동/.test(raw) && !/^[*※]/.test(raw)) { cur.ride = 'self'; continue; }
+        if (/차량\s*운행(은|이)?\s*없/.test(raw)) { cur.ride = 'none'; continue; }
+      }
+      cur = null; inBus = false;
+      if (/^[*※]/.test(raw) || !notes.length) notes.push(raw); else notes[notes.length - 1] += '\n' + raw;
+    }
+    d.notes = notes.join('\n');
+    if (!d.districts.length) d.districts = [];
+    return d;
+  }
+  function titleLine(d, raw) {
+    let s = raw.replace(/\s*(소천|별세|召天)\s*\.?\s*$/, '').replace(/\s+/g, ' ').trim(), paren = outerParen(s);
+    if (paren) s = paren.before.trim();
+    if (/^故/.test(s)) {
+      d.form = 'deceased'; s = s.replace(/^故\s*/, ''); const w = s.split(' '); d.dead = w.shift() || ''; d.rank = w.join(' ');
+      if (!d.rank && d.dead) { const r = rankOf(d.dead); if (r && d.dead.length > r.length) { d.rank = r; d.dead = d.dead.slice(0, -r.length); } }
+    } else {
+      d.form = 'family'; const w = s.split(' '); if (RELS.includes(w[w.length - 1])) d.relation = w.pop(); d.member = w.shift() || ''; d.memberRank = w.join(' ');
+    }
+    if (paren) { d.kin = paren.inside.trim(); d.kinRows = splitTop(d.kin).map(kinRow); }
+  }
+  // 공지 문자 (5교구 공지 모양 그대로)
+  function format(d, o = {}) {
+    const L = [], dist = (d.districts && d.districts.length ? d.districts : [o.district || '']).filter(Boolean);
+    if (dist.length) L.push(`[${dist.join(', ')} 訃告]`);
+    const kin = d.kinRows && d.kinRows.length ? kinText(d.kinRows) : d.kin;
+    if (d.form === 'family') L.push(`${[d.member || '○○○', d.memberRank, d.relation].filter(Boolean).join(' ')}${kin ? `(${kin})` : ''} 소천`);
+    else L.push(`故 ${[d.dead || '○○○', d.rank].filter(Boolean).join(' ')}${kin ? `(${kin})` : ''} 소천`);
+    if (d.hall || d.room) L.push(`● ${d.noHall ? '무빈소' : '빈소'}: ${[d.hall, /^호실\s*미정$/.test(d.room) ? '(호실 미정)' : d.room].filter(Boolean).join(' ')}`);
+    for (const e of d.events || []) {
+      if (!e.when) continue; L.push(`● ${EV_NAME[e.k]}: ${e.when}`);
+      if (e.ride === 'stops') for (const s of e.stops || []) { if (s.stop && s.time) L.push(`- ${s.stop}: ${s.time}`); }
+      if (e.ride === 'self') L.push('- 차량은 개별이동합니다.');
+      if (e.ride === 'none') L.push('- 차량운행은 없습니다.');
+      if (e.ride === 'text' && e.text) L.push(e.text);
+    }
+    if (d.leave) L.push(`● 발인: ${d.leave}`);
+    if (d.burial) L.push(`● 장지: ${d.burial}`);
+    if (d.notes && d.notes.trim()) L.push(d.notes.trim());
+    return L.join('\n');
+  }
+  // 교적 심방란에 붙여 넣을 기록
+  function record(d, o = {}) {
+    const who = d.form === 'family' ? `${[d.member, d.memberRank].filter(Boolean).join(' ')} ${d.relation || '가족'}${d.dead ? '(故 ' + d.dead + ')' : ''} 소천` : `故 ${[d.dead, d.rank].filter(Boolean).join(' ')} 소천`;
+    const kin = d.kinRows && d.kinRows.length ? kinText(d.kinRows) : d.kin;
+    const parts = [`[장례] ${o.date || ''} ${who}`.replace(/\s+/g, ' ').trim()];
+    if (kin) parts.push(`유가족: ${kin}`);
+    if (d.hall) parts.push(`${d.noHall ? '무빈소' : '빈소'}: ${[d.hall, d.room].filter(Boolean).join(' ')}`);
+    for (const e of d.events || []) if (e.when) parts.push(`${EV_NAME[e.k]}: ${e.when}`);
+    if (d.leave) parts.push(`발인: ${d.leave}`); if (d.burial) parts.push(`장지: ${d.burial}`);
+    const n = (d.notes || '').split('\n').map(x => x.replace(/^[*※]\s*/, '').trim()).filter(x => x && !/차량|개별이동|공지해 드립니다|운영될 예정/.test(x));
+    if (n.length) parts.push(n.join(' '));
+    if (o.by) parts.push(`(${o.by})`);
+    return parts.join(' / ');
+  }
+  const title = d => d.form === 'family' ? `${[d.member, d.memberRank].filter(Boolean).join(' ')} ${d.relation}`.trim() : `故 ${[d.dead, d.rank].filter(Boolean).join(' ')}`.trim();
+  const smsBytes = t => [...String(t || '')].reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? 2 : 1), 0);
+  return { EVENTS, EV_NAME, RANKS, RELS, blank, parse, format, record, title, kinRow, kinText, splitHall, smsBytes };
+})();
+
+// ── 4.2: 부고 작성 화면 (돌봄 → 장례) ──
+const ObitUI = (() => {
+  const st = { editing: null, d: null, id: null, tab: 'sms', override: null, date: '' };
+  const HALLS = ['성남시의료원 장례식장', '분당서울대병원 장례식장', '분당차병원 장례식장', '분당제생병원 장례식장', '분당 성모장례식장'];
+  const NOTES = ['*가족장으로 진행되며 교구에서는 조문예배로 섬깁니다.', '*차량은 개별이동합니다.', '※빈소는 내일 오전 10시부터 운영될 예정입니다.', '※이후의 장례일정은 추후 다시 공지해 드립니다.', '※장례는 교구장으로 진행됩니다.', '※장례는 타교회 주관으로 진행되고, 교구에서는 조문예배로 섬깁니다.'];
+  const conf = () => S.obitConf || { routes: {}, halls: {} };
+  const myDistrict = () => { const c = (S.settings && S.settings.care) || {}; const m = String(c.dept || '').match(/(\d+|청장년|연합)교구/); return m ? m[0] : ''; };
+  const pLabel = p => `${p.name}${p.title ? ' ' + p.title : ''}${p.group ? ' · ' + p.group : ''}`;
+  const people = () => S.people.filter(p => !p.hidden);
+  const findPerson = v => { v = String(v || '').trim(); if (!v) return null; const ps = people(); return ps.find(p => pLabel(p) === v) || (ps.filter(p => p.name === v).length === 1 ? ps.find(p => p.name === v) : null); };
+  const routeFor = dist => (conf().routes || {})[dist] || ['교회출발', '야탑역'];
+  const text = () => st.override != null ? st.override : Obit.format(st.d, { district: myDistrict() });
+  const recDate = () => (st.date || TODAY()).replace(/-/g, '.');
+  const recText = () => Obit.record(st.d, { date: recDate() });
+  const kinTxt = d => d.kinRows && d.kinRows.length ? Obit.kinText(d.kinRows) : d.kin;
+  function obits() { return (S.obits || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); }
+  // ── 장례 칸 위쪽: 부고 목록 ──
+  function listHtml() {
+    const xs = obits();
+    return `<section class="card obit-list"><div class="row"><h2 class="grow">부고</h2><button class="primary" id="obNew">새 부고 작성</button></div>
+      <p class="past-hint">받은 부고 문자를 붙여 넣거나 칸을 채우면, 오른쪽 문자 화면에 공지가 바로 만들어집니다. 저장하면 유가족 성도에게 장례 후 위로 연락이 돌봄에 잡힙니다.</p>
+      ${xs.length ? xs.slice(0, 30).map(o => `<article class="obit-row"><div class="grow"><b>${esc(o.title || '부고')}</b><small>${esc(o.date || '')}${o.careEventIds && o.careEventIds.length ? ' · 위로 연락 ' + o.careEventIds.length + '명' : ''}</small></div>
+        <button class="small" data-ob-open="${esc(o.id)}">열기</button><button class="small ghost" data-ob-copy="${esc(o.id)}">문자 복사</button><button class="small ghost" data-ob-rec="${esc(o.id)}">교적 복사</button></article>`).join('') : '<div class="empty">아직 저장한 부고가 없습니다.</div>'}</section>`;
+  }
+  function bindList(root, rerender) {
+    const n = root.querySelector('#obNew'); if (n) n.onclick = () => open(null, rerender);
+    root.querySelectorAll('[data-ob-open]').forEach(b => b.onclick = () => open(b.dataset.obOpen, rerender));
+    root.querySelectorAll('[data-ob-copy]').forEach(b => b.onclick = async () => { const o = (S.obits || []).find(x => x.id === b.dataset.obCopy); if (o && await copyText(o.text)) toast('부고 문자를 복사했습니다'); });
+    root.querySelectorAll('[data-ob-rec]').forEach(b => b.onclick = async () => { const o = (S.obits || []).find(x => x.id === b.dataset.obRec); if (o && await copyText(o.record)) toast('교적 심방란에 붙여 넣으세요'); });
+  }
+  function open(id, rerender) {
+    const o = id && (S.obits || []).find(x => x.id === id);
+    st.id = o ? o.id : null; st.d = o ? JSON.parse(JSON.stringify(Object.assign(Obit.blank(), o.data))) : Obit.blank(); st.override = null; st.tab = 'sms'; st.date = o ? o.date : TODAY();
+    if (!o) { const dist = myDistrict(); if (dist) st.d.districts = [dist]; }
+    st.editing = true; st.rerender = rerender; rerender();
+  }
+  // ── 편집 화면 ──
+  const evRide = e => `<div class="seg ob-ride" data-ride="${e.k}">${[['off', '표시 안 함'], ['stops', '정차지 시간'], ['self', '개별이동'], ['none', '운행 없음']].map(([v, l]) => `<button data-v="${v}" class="${e.ride === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const stopsHtml = e => e.ride !== 'stops' ? '' : `<div class="ob-stops">${e.stops.map((s, i) => `<div class="ob-stop"><input data-st="${e.k}" data-i="${i}" data-f="stop" value="${esc(s.stop)}" placeholder="정차지"><input data-st="${e.k}" data-i="${i}" data-f="time" value="${esc(s.time)}" placeholder="오후 3시 30분"><button class="small ghost" data-st-del="${e.k}" data-i="${i}" aria-label="정차지 빼기">빼기</button></div>`).join('')}
+    <div class="row" style="gap:6px"><button class="small ghost" data-st-add="${e.k}">정차지 더하기</button><button class="small ghost" data-st-save="${e.k}">이 정차지를 교구 기본으로</button></div></div>`;
+  function editorHtml() {
+    const d = st.d, halls = [...new Set([...HALLS, ...Object.keys(conf().halls || {})])];
+    return `<div class="page-head"><div><h1>돌봄</h1><div class="sub"><b>교구 부고 작성</b> · 칸을 채우는 대로 오른쪽 문자 화면에 공지가 만들어집니다. AI 없이 이 기기 안에서 처리합니다.</div></div><button id="obBack">부고 목록</button></div>
+    <datalist id="obPeople">${people().map(p => `<option value="${esc(pLabel(p))}">`).join('')}</datalist>
+    <datalist id="obRanks">${Obit.RANKS.map(r => `<option value="${r}">`).join('')}</datalist><datalist id="obRels">${Obit.RELS.map(r => `<option value="${r}">`).join('')}</datalist>
+    <datalist id="obHalls">${halls.map(h => `<option value="${esc(h)}">`).join('')}</datalist>
+    <div class="obit-grid"><div class="obit-form">
+      <section class="card"><h2><em>01</em> 부고 가져오기</h2>
+        <textarea id="obRaw" rows="5" placeholder="받으신 부고 문자를 그대로 붙여 넣으세요.\n사진 부고장은 사진 속 글자를 길게 눌러 복사(텍스트 인식)한 뒤 붙여 넣으시면 됩니다."></textarea>
+        <div class="row" style="gap:6px"><button class="primary" id="obRead">문자 읽어 채우기</button><span class="faint" style="font-size:12.5px">AI 없이 기기 안에서 읽습니다. 읽은 뒤 원문과 꼭 대조해 주세요.</span></div></section>
+      <section class="card"><h2><em>02</em> 고인과 유가족</h2>
+        <div class="form"><label>교구</label><input id="obDist" value="${esc(d.districts.join(', '))}" placeholder="5교구 (여러 교구는 쉼표: 5교구, 7교구)">
+        <label>누가 소천하셨나요</label><div class="seg" id="obForm"><button data-v="deceased" class="${d.form === 'deceased' ? 'on' : ''}">성도 본인 (故 ○○○)</button><button data-v="family" class="${d.form === 'family' ? 'on' : ''}">성도의 가족 (○○○ 집사 부친)</button></div>
+        ${d.form === 'deceased' ? `<label>고인 성함</label><input data-k="dead" list="obPeople" value="${esc(d.dead)}" placeholder="이름 (성도 목록에서 고를 수 있습니다)"><label>고인 직분</label><input data-k="rank" list="obRanks" value="${esc(d.rank)}">`
+          : `<label>성도</label><input data-k="member" list="obPeople" value="${esc(d.member)}" placeholder="유가족 성도 이름 (목록에서 고르면 직분이 채워집니다)"><label>직분</label><input data-k="memberRank" list="obRanks" value="${esc(d.memberRank)}"><label>고인과의 관계</label><input data-k="relation" list="obRels" value="${esc(d.relation)}" placeholder="부친 · 모친 · 장인 · 시모 · 빙부 …"><label>고인 성함 (선택)</label><input data-k="dead" value="${esc(d.dead)}" placeholder="공지에는 넣지 않고 교적 기록에만 남깁니다">`}
+        <label>괄호 안 유가족</label><div class="ob-kin">${d.kinRows.map((r, i) => `<div class="ob-kinrow"><input data-kin="${i}" data-f="relation" list="obRels" value="${esc(r.relation)}" placeholder="관계"><input data-kin="${i}" data-f="name" list="obPeople" value="${esc(r.name)}" placeholder="이름"><input data-kin="${i}" data-f="rank" list="obRanks" value="${esc(r.rank)}" placeholder="직분"><input data-kin="${i}" data-f="district" value="${esc(r.district)}" placeholder="다른 교구"><button class="small ghost" data-kin-del="${i}">빼기</button></div>`).join('')}
+          <button class="small ghost" id="obKinAdd">유가족 더하기</button></div></div></section>
+      <section class="card"><h2><em>03</em> 빈소</h2><div class="form">
+        <label>장례식장</label><input data-k="hall" list="obHalls" value="${esc(d.hall)}" placeholder="성남시의료원 장례식장"><label>호실</label><input data-k="room" value="${esc(d.room)}" placeholder="7호실 · 특실 · 호실 미정">
+        <label></label><label class="cap-opt"><input type="checkbox" id="obNoHall" ${d.noHall ? 'checked' : ''}> 무빈소 (조문을 받지 않음)</label>
+        <label>지도</label><div class="row" style="gap:6px"><a class="btnlike small" data-ext="1" href="https://map.naver.com/p/search/${encodeURIComponent(d.hall || '장례식장')}" target="_blank">네이버 지도</a><a class="btnlike small" data-ext="1" href="https://map.kakao.com/?q=${encodeURIComponent(d.hall || '장례식장')}" target="_blank">카카오맵</a></div></div></section>
+      <section class="card"><h2><em>04</em> 예배와 차량</h2>${d.events.map(e => `<div class="ob-ev"><label>${Obit.EV_NAME[e.k]}</label><input data-ev="${e.k}" value="${esc(e.when)}" placeholder="12월 7일(월) 오후 4시">${e.when ? evRide(e) + stopsHtml(e) : ''}</div>`).join('')}
+        <div class="form" style="margin-top:6px"><label>발인</label><input data-k="leave" value="${esc(d.leave)}" placeholder="12월 8일(화) 오전 7시"><label>장지</label><input data-k="burial" value="${esc(d.burial)}" placeholder="성남장례문화사업소"></div></section>
+      <section class="card"><h2><em>05</em> 안내</h2><textarea id="obNotes" rows="3" placeholder="*가족장으로 진행되며 교구에서는 조문예배로 섬깁니다.">${esc(d.notes)}</textarea>
+        <div class="ob-chips">${NOTES.map((n, i) => `<button class="small ghost" data-note="${i}">${esc(n.replace(/^[*※]/, ''))}</button>`).join('')}</div></section>
+      <section class="card"><details ${Object.keys(d.bio || {}).length ? 'open' : ''}><summary><b>고인 약력</b> <span class="faint">천국환송예배·교적 기록용 (선택)</span></summary><div class="form">
+        ${[['birth', '출생일'], ['death', '소천일'], ['reg', '교회 등록'], ['baptism', '세례']].map(([k, l]) => `<label>${l}</label><input data-bio="${k}" value="${esc((d.bio || {})[k] || '')}">`).join('')}</div></details>
+        <div class="form"><label>기록 날짜</label><input type="date" id="obDate" value="${esc(st.date || TODAY())}"></div></section>
+    </div>
+    <aside class="obit-side"><div class="ob-phone"><div class="ob-phone-top"><b>문자</b><span>${esc(d.districts.join(', ') || '교구')} 공지</span></div>
+      <div class="seg ob-tabs"><button data-tab="sms" class="${st.tab === 'sms' ? 'on' : ''}">문자 공지</button><button data-tab="rec" class="${st.tab === 'rec' ? 'on' : ''}">교적 기록</button></div>
+      <div class="ob-screen"><div class="ob-bubble" id="obBubble"></div></div>
+      <div class="ob-meta" id="obMeta"></div></div>
+      <div class="ob-actions" id="obActs"></div><p class="warn" id="obWarn"></p></aside></div>`;
+  }
+  function paint() {
+    const isSms = st.tab === 'sms', t = isSms ? text() : recText(), n = Obit.smsBytes(t);
+    const bub = document.getElementById('obBubble'); if (!bub) return; bub.textContent = t;
+    $('#obMeta').innerHTML = isSms ? `${n > 90 ? '장문' : '단문'} · ${n}바이트 · ${t.length}자${st.override != null ? ' · <b>직접 고친 내용</b> <button class="linkbtn" id="obReset">다시 만들기</button>' : ''}` : '오직교적 심방란에 그대로 붙여 넣으세요.';
+    $('#obActs').innerHTML = isSms ? `<button class="primary" id="obCopy">문자 복사</button><button id="obSend">교구에 문자 보내기</button><button id="obEdit">직접 고치기</button><button id="obSave">저장</button>` : `<button class="primary" id="obRecCopy">교적용 복사</button><button id="obSave">저장</button>`;
+    const d = st.d, miss = []; if (d.form === 'deceased' ? !d.dead : !(d.member && d.relation)) miss.push(d.form === 'deceased' ? '고인 성함' : '성도와 관계'); if (!d.hall) miss.push('빈소');
+    d.events.forEach(e => { if (e.when && e.ride === 'stops' && e.stops.some(s => !s.time)) miss.push(Obit.EV_NAME[e.k] + ' 차량 시간'); });
+    $('#obWarn').textContent = miss.length ? '확인 필요 · ' + miss.join(', ') : '';
+    const r = $('#obReset'); if (r) r.onclick = () => { st.override = null; paint(); };
+    const c = $('#obCopy'); if (c) c.onclick = async () => { if (await copyText(text())) toast('부고 문자를 복사했습니다'); };
+    const rc = $('#obRecCopy'); if (rc) rc.onclick = async () => { if (await copyText(recText())) toast('교적 심방란에 붙여 넣으세요'); };
+    const ed = $('#obEdit'); if (ed) ed.onclick = () => editText();
+    const sv = $('#obSave'); if (sv) sv.onclick = save;
+    const sd2 = $('#obSend'); if (sd2) sd2.onclick = sendParish;
+  }
+  function editText() {
+    modal(`<h3>문자 직접 고치기</h3><p class="muted">여기서 고친 내용은 칸을 다시 바꾸기 전까지 그대로 쓰입니다.</p><textarea id="obOv" rows="14" style="width:100%">${esc(text())}</textarea><div class="btns"><button id="obOvC">취소</button><button class="primary" id="obOvOk">적용</button></div>`);
+    $('#obOvC').onclick = closeModal; $('#obOvOk').onclick = () => { st.override = $('#obOv').value; closeModal(); paint(); };
+  }
+  function sendParish() {
+    const t = text(); st.editing = false;
+    msgUi.focus = null; msgUi.sel = {}; msgUi.aud = ''; msgUi.verse = { mode: 'none' };
+    go('message:__custom'); msgUi.custom = t; msgUi.edits = {}; if (tab === 'message') renderMessage();
+    toast('대상(교구·사랑방)을 고르고 보내세요. 문구에 {호칭}을 넣으면 사람마다 이름이 들어갑니다.');
+  }
+  async function save() {
+    const d = st.d, ids = new Set(((st.id && (S.obits || []).find(x => x.id === st.id)) || {}).careEventIds || []), title = Obit.title(d), date = st.date || TODAY();
+    // 유가족 성도에게 '별세' 돌봄 기록 → 장례 후 위로 연락이 돌봄에 잡힘 (이미 만든 분은 건너뜀)
+    const targets = [];
+    if (d.form === 'family' && d.memberId) targets.push(d.memberId);
+    for (const r of d.kinRows || []) if (r.pid) targets.push(r.pid);
+    const have = new Set((S.careEvents || []).filter(e => ids.has(e.id)).map(e => e.personId));
+    for (const pid of [...new Set(targets)]) { if (have.has(pid)) continue;
+      const e = await act('careEvent.add', { personId: pid, kind: '별세', date, text: d.form === 'family' ? `${d.relation || '가족'}${d.dead ? ' 故 ' + d.dead : ''} 소천` : `${title} 소천` }); if (e && e.id) ids.add(e.id); }
+    const o = await act('obit.save', { id: st.id, data: d, text: text(), record: recText(), date, title, careEventIds: [...ids] });
+    if (o && o.id) st.id = o.id;
+    if (d.hall && !(conf().halls || {})[d.hall] && !HALLS.includes(d.hall)) await act('obit.conf', { halls: { [d.hall]: 1 } });
+    toast(ids.size ? `저장했습니다 · 유가족 ${ids.size}명에게 장례 후 위로 연락이 잡혔습니다` : '저장했습니다 · 유가족을 성도 목록에서 고르면 위로 연락이 돌봄에 잡힙니다');
+  }
+  function bind(root) {
+    const re = () => { const y = root.scrollTop; st.rerender(); root.scrollTop = y; };
+    const changed = () => { st.override = null; paint(); };
+    root.querySelector('#obBack').onclick = () => { st.editing = false; st.rerender(); };
+    root.querySelector('#obRead').onclick = () => { const raw = root.querySelector('#obRaw').value; if (!raw.trim()) return toast('부고 문자를 먼저 붙여 넣으세요');
+      const p = Obit.parse(raw); if (!p.districts.length) p.districts = st.d.districts.length ? st.d.districts : [myDistrict()].filter(Boolean);
+      for (const e of p.events) if (e.when && e.ride === 'off' && /개별\s*이동/.test(p.notes)) e.ride = 'off';
+      if (p.form === 'family') { const m = findPerson(p.member); if (m) p.memberId = m.id; }
+      p.kinRows.forEach(r => { const m = findPerson(r.name); if (m) r.pid = m.id; });
+      st.d = p; st.override = null; re(); toast('읽은 내용을 원문과 대조해 주세요'); };
+    root.querySelector('#obDist').oninput = e => { st.d.districts = e.target.value.split(/[,·]/).map(x => x.trim()).filter(Boolean); changed(); };
+    root.querySelectorAll('#obForm [data-v]').forEach(b => b.onclick = () => { st.d.form = b.dataset.v; changed(); re(); });
+    root.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { const k = i.dataset.k; let v = i.value;
+      if ((k === 'member' || k === 'dead') && i.list) { const p = findPerson(v); if (p) { v = p.name; i.value = v; if (k === 'member') { st.d.memberRank = p.title || ''; st.d.memberId = p.id; const r = root.querySelector('[data-k="memberRank"]'); if (r) r.value = st.d.memberRank; } else { st.d.rank = p.title || st.d.rank; const r = root.querySelector('[data-k="rank"]'); if (r) r.value = st.d.rank; } } else if (k === 'member') st.d.memberId = ''; }
+      st.d[k] = v; changed(); });
+    root.querySelector('#obNoHall').onchange = e => { st.d.noHall = e.target.checked; changed(); };
+    root.querySelectorAll('[data-kin]').forEach(i => i.oninput = () => { const r = st.d.kinRows[+i.dataset.kin]; let v = i.value;
+      if (i.dataset.f === 'name') { const p = findPerson(v); if (p) { v = p.name; i.value = v; r.pid = p.id; if (!r.rank) { r.rank = p.title || ''; const rr = root.querySelector(`[data-kin="${i.dataset.kin}"][data-f="rank"]`); if (rr) rr.value = r.rank; } } else r.pid = ''; }
+      if (i.dataset.f === 'relation') delete r.front; r[i.dataset.f] = v; changed(); });
+    root.querySelectorAll('[data-kin-del]').forEach(b => b.onclick = () => { st.d.kinRows.splice(+b.dataset.kinDel, 1); if (!st.d.kinRows.length) st.d.kin = ''; changed(); re(); });
+    root.querySelector('#obKinAdd').onclick = () => { if (!st.d.kinRows.length && st.d.kin) st.d.kinRows = []; st.d.kinRows.push({ name: '', rank: '', relation: '', district: '' }); re(); };
+    root.querySelectorAll('[data-ev]').forEach(i => i.oninput = () => { const e = st.d.events.find(x => x.k === i.dataset.ev), had = !!e.when; e.when = i.value; changed(); if (!had && e.when) re(); });
+    root.querySelectorAll('[data-ride] [data-v]').forEach(b => b.onclick = () => { const e = st.d.events.find(x => x.k === b.closest('[data-ride]').dataset.ride); e.ride = b.dataset.v;
+      if (e.ride === 'stops' && !e.stops.length) e.stops = routeFor(st.d.districts[0] || myDistrict()).map(stop => ({ stop, time: '' })); changed(); re(); });
+    root.querySelectorAll('[data-st]').forEach(i => i.oninput = () => { const e = st.d.events.find(x => x.k === i.dataset.st); e.stops[+i.dataset.i][i.dataset.f] = i.value; changed(); });
+    root.querySelectorAll('[data-st-del]').forEach(b => b.onclick = () => { const e = st.d.events.find(x => x.k === b.dataset.stDel); e.stops.splice(+b.dataset.i, 1); changed(); re(); });
+    root.querySelectorAll('[data-st-add]').forEach(b => b.onclick = () => { const e = st.d.events.find(x => x.k === b.dataset.stAdd); e.stops.push({ stop: '', time: '' }); re(); });
+    root.querySelectorAll('[data-st-save]').forEach(b => b.onclick = async () => { const e = st.d.events.find(x => x.k === b.dataset.stSave), dist = st.d.districts[0] || myDistrict() || '교구';
+      await act('obit.conf', { routes: { [dist]: e.stops.map(s => s.stop).filter(Boolean) } }); toast(`${dist} 기본 정차지로 저장했습니다`); });
+    root.querySelector('#obNotes').oninput = e => { st.d.notes = e.target.value; changed(); };
+    root.querySelectorAll('[data-note]').forEach(b => b.onclick = () => { const n = NOTES[+b.dataset.note], ta = root.querySelector('#obNotes'); if (ta.value.includes(n)) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + n; st.d.notes = ta.value; changed(); });
+    root.querySelectorAll('[data-bio]').forEach(i => i.oninput = () => { st.d.bio = st.d.bio || {}; st.d.bio[i.dataset.bio] = i.value; changed(); });
+    root.querySelector('#obDate').onchange = e => { st.date = e.target.value; paint(); };
+    root.querySelectorAll('.ob-tabs [data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; root.querySelectorAll('.ob-tabs [data-tab]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    if (typeof bindExtLinks === 'function') bindExtLinks(root);
+    paint();
+  }
+  return { st, listHtml, bindList, editorHtml, bind, open, get editing() { return !!st.editing; } };
+})();
+
 window.SD_VERSION = window.SD_VERSION || "4.0.0";
 const SAMPLE_XLSX_B64 = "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";
 // 한글 정렬 속도: localeCompare(…, 'ko')는 부를 때마다 정렬 규칙을 새로 만들어 성도가 많으면 느려집니다.
@@ -3750,7 +4022,7 @@ window.__sdParts = (window.__sdParts || []).concat('App');
     $$('[data-sync-settings]').forEach(b=>b.onclick=()=>{if(window.AndroidBridge||window.__sdStandalone){window.sdConfigure();}else go('settings');});refreshSync();
   }
   const ui={care:'today',careQ:'',careLimit:100,personTab:'basic',personId:null,settings:'appearance'};
-  const filters=[['today','돌봄'],['birth','생일'],['week','이번 주'],['prayer','기도제목'],['old','오래된 기록'],['unlogged','기록 없음']];
+  const filters=[['today','돌봄'],['birth','생일'],['week','이번 주'],['funeral','장례'],['prayer','기도제목'],['old','오래된 기록'],['unlogged','기록 없음']];
   const fields=new Map();
   function savePersonField(pid,field,value){const key=pid+':'+field,old=fields.get(key);if(old)clearTimeout(old.timer);const item={pid,field,value};item.timer=setTimeout(()=>flushPersonFields(pid,field),400);fields.set(key,item);}
   async function flushPersonFields(pid,field){const jobs=[...fields.entries()].filter(([,x])=>(!pid||x.pid===pid)&&(!field||x.field===field));for(const [key,item]of jobs){clearTimeout(item.timer);fields.delete(key);try{await act('person.update',{id:item.pid,[item.field]:item.value});}catch(e){fields.set(key,item);toast('성도 정보 저장 실패: '+e.message);}}}
@@ -3805,15 +4077,19 @@ window.__sdParts = (window.__sdParts || []).concat('App');
   // 4.0: 돌봄 화면의 묶음 — 생일과 새가족을 돌봄에서 떼어 냄
   function careGroups(){
     const raw=Pastoral.classify(S,TODAY(),Care),T=splitRows(raw.today),W=splitRows(raw.week);
-    return {today:T.care,birth:T.birth.concat(W.birth),week:W.care,old:raw.old,unlogged:raw.unlogged};
+    const fun=[...raw.today,...raw.week].filter(r=>/장례|기일|별세|조문/.test((r.reasons||[]).join(' ')));   // 4.2: 장례 칸 — 장례·장례 후 위로·기일
+    return {today:T.care,birth:T.birth.concat(W.birth),week:W.care,funeral:fun,old:raw.old,unlogged:raw.unlogged};
   }
   function renderCarePage(){
     if(!visible()){view.innerHTML=`<div class="page-head"><div><h1>연락과 돌봄</h1></div></div><div class="card"><p>성도 화면에서 잠금을 먼저 해제해 주세요.</p><button id="careUnlock">성도와 가정 열기</button></div>`;$('#careUnlock').onclick=()=>go('people');return;}
+    if(ui.care==='funeral'&&ObitUI.editing){view.innerHTML=ObitUI.editorHtml();ObitUI.st.rerender=()=>render(true);ObitUI.bind(view);return;}
     const groups=careGroups(),allPrayers=S.people.filter(p=>!p.hidden).flatMap(p=>Pastoral.prayers(p).filter(x=>x.status==='open').map(prayer=>({p,prayer})));
     const source=ui.care==='prayer'?allPrayers:groups[ui.care];const rows=source.filter(row=>Pastoral.matches(row.p,ui.careQ)||Pastoral.normalized(row.prayer?row.prayer.text:row.reasons.join(' ')).includes(Pastoral.normalized(ui.careQ)));
-    const description={today:'경조사 문안·후속 연락·기도 확인처럼 직접 챙길 돌봄입니다. 생일은 생일 탭, 새가족은 새가족 메뉴에 따로 있습니다.',birth:'지난 생일 중 아직 챙기지 않은 분과 앞으로 7일 안의 생일입니다.',week:'앞으로 7일 안에 예정된 돌봄입니다.',prayer:'진행 중인 기도제목입니다. 기존 기도제목 문장은 성도 카드에 보존됩니다.',old:'등록된 최근 연락·심방 기록을 기준으로 합니다. 실제로 연락하지 않은 기간을 뜻하지 않습니다.',unlogged:'앱에 등록된 연락 기록이 없는 분입니다. 오늘 연락해야 한다는 뜻은 아닙니다.'}[ui.care];
-    view.innerHTML=`<div class="page-head"><div><h1>연락과 돌봄</h1><div class="sub">연락 이유와 확인 날짜별로 관리합니다.</div></div><button id="reviewCareSettings">돌봄 기준</button></div><div class="seg review-filters">${filters.map(([k,l])=>`<button data-care-filter="${k}" class="${ui.care===k?'on':''}" aria-pressed="${ui.care===k}">${l} <span class="count">${k==='prayer'?allPrayers.length:groups[k].length}</span></button>`).join('')}</div><div class="toolbar"><input type="search" id="reviewCareSearch" placeholder="이름·연락처·소속·연락 이유로 검색" value="${esc(ui.careQ)}"><span class="faint">검색 결과 ${rows.length}${ui.care==='prayer'?'건':'명'}</span></div>${hint(description)}<section class="card review-list">${rows.slice(0,ui.careLimit).map(row=>ui.care==='prayer'?`<article class="review-row"><div class="review-main"><button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)}</button><p>${esc(row.prayer.text)}</p><small>다음 확인 ${date(row.prayer.nextDate)}</small></div><button data-review-prayer="${esc(row.p.id)}" data-prayer="${esc(row.prayer.id)}">기록 수정</button></article>`:rowHtml(row)).join('')||'<div class="empty">이 조건에 해당하는 항목이 없습니다.</div>'}</section>${rows.length>ui.careLimit?'<button class="morebtn" id="reviewCareMore">100명 더 보기</button>':''}`;
-    bindContacts(view);$$('[data-care-filter]').forEach(b=>b.onclick=()=>{ui.care=b.dataset.careFilter;ui.careLimit=100;render(true);});$('#reviewCareSearch').oninput=debounce(e=>{ui.careQ=e.target.value;ui.careLimit=100;if(tab!=='care')return;renderCarePage();afterRender();const q=$('#reviewCareSearch');if(q)q.focus();},200);
+    const funTop=ui.care==='funeral'?ObitUI.listHtml():'';
+    const description={today:'경조사 문안·후속 연락·기도 확인처럼 직접 챙길 돌봄입니다. 생일은 생일 탭, 새가족은 새가족 메뉴에 따로 있습니다.',funeral:'장례와 장례 후 위로 연락, 기일입니다. 부고를 저장하면 유가족 성도의 위로 연락 일정이 여기에 잡힙니다.',birth:'지난 생일 중 아직 챙기지 않은 분과 앞으로 7일 안의 생일입니다.',week:'앞으로 7일 안에 예정된 돌봄입니다.',prayer:'진행 중인 기도제목입니다. 기존 기도제목 문장은 성도 카드에 보존됩니다.',old:'등록된 최근 연락·심방 기록을 기준으로 합니다. 실제로 연락하지 않은 기간을 뜻하지 않습니다.',unlogged:'앱에 등록된 연락 기록이 없는 분입니다. 오늘 연락해야 한다는 뜻은 아닙니다.'}[ui.care];
+    view.innerHTML=`<div class="page-head"><div><h1>연락과 돌봄</h1><div class="sub">연락 이유와 확인 날짜별로 관리합니다.</div></div><button id="reviewCareSettings">돌봄 기준</button></div><div class="seg review-filters">${filters.map(([k,l])=>`<button data-care-filter="${k}" class="${ui.care===k?'on':''}" aria-pressed="${ui.care===k}">${l} <span class="count">${k==='prayer'?allPrayers.length:groups[k].length}</span></button>`).join('')}</div><div class="toolbar"><input type="search" id="reviewCareSearch" placeholder="이름·연락처·소속·연락 이유로 검색" value="${esc(ui.careQ)}"><span class="faint">검색 결과 ${rows.length}${ui.care==='prayer'?'건':'명'}</span></div>${hint(description)}${funTop}<section class="card review-list">${rows.slice(0,ui.careLimit).map(row=>ui.care==='prayer'?`<article class="review-row"><div class="review-main"><button class="text-button" data-review-card="${esc(row.p.id)}">${esc(row.p.name)}</button><p>${esc(row.prayer.text)}</p><small>다음 확인 ${date(row.prayer.nextDate)}</small></div><button data-review-prayer="${esc(row.p.id)}" data-prayer="${esc(row.prayer.id)}">기록 수정</button></article>`:rowHtml(row)).join('')||'<div class="empty">이 조건에 해당하는 항목이 없습니다.</div>'}</section>${rows.length>ui.careLimit?'<button class="morebtn" id="reviewCareMore">100명 더 보기</button>':''}`;
+    if(ui.care==='funeral')ObitUI.bindList(view,()=>render(true));
+    bindContacts(view);$$('[data-care-filter]').forEach(b=>b.onclick=()=>{ui.care=b.dataset.careFilter;ui.careLimit=100;ObitUI.st.editing=false;render(true);});$('#reviewCareSearch').oninput=debounce(e=>{ui.careQ=e.target.value;ui.careLimit=100;if(tab!=='care')return;renderCarePage();afterRender();const q=$('#reviewCareSearch');if(q)q.focus();},200);
     $$('[data-review-prayer]').forEach(b=>b.onclick=()=>prayerEditor(b.dataset.reviewPrayer,b.dataset.prayer));const more=$('#reviewCareMore');if(more)more.onclick=()=>{ui.careLimit+=100;render(true);};$('#reviewCareSettings').onclick=()=>{ui.settings='care';go('settings');};
   }
   function appearanceHtml(){
