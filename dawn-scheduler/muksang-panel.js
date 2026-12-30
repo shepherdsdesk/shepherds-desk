@@ -22,10 +22,10 @@ async function get(){
 let rows=[];
 function draw(){
   const n=sel.value,now=new Date(),td=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');ls('mk-panel-name',n);
-  const all=rows.filter(r=>!n||r.name===n).sort((p,q)=>(p.film+p.time).localeCompare(q.film+q.time)),next=all.filter(r=>r.film>=td),past=all.filter(r=>r.film<td);body.replaceChildren();
+  const all=rows.filter(r=>!n||r.name===n).sort((p,q)=>(p.film+p.time).localeCompare(q.film+q.time)),next=all.filter(r=>r.film>=td);body.replaceChildren();
   if(!all.length)return body.append(el('p','등록된 촬영 일정이 없습니다.'));
   const put=(L,label)=>{let last='';if(label&&L.length)body.append(el('h3',label));for(const r of L){if(!n&&r.film!==last){body.append(el('h3',fmt(r.film)+' 촬영'));last=r.film}const d=el('div',null,'mk-row');d.append(el('b',n?fmt(r.film):r.name),el('b',r.time),el('span','본문'),el('div',r.text),el('span','송출'),el('div',fmt(r.air)));body.append(d)}};
-  put(next);put(past,'지난 촬영')}
+  if(!next.length)return body.append(el('p','남은 촬영 일정이 없습니다.'));put(next)}
 async function show(){
   box.hidden=false;document.body.classList.add('mk-open');tab.setAttribute('aria-expanded','true');x.focus();ctl.hidden=true;body.replaceChildren(el('p','불러오는 중입니다.'));
   try{const d=await get();if(!d)return body.replaceChildren(el('p','받으신 묵상 촬영표 링크를 이 기기의 같은 브라우저에서 한 번 열어 주세요. 그다음부터 여기에서도 보입니다.'));
