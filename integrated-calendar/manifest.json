@@ -1,0 +1,48 @@
+{
+  "version": 3,
+  "development": "GitHub 저장소는 코드와 연동 규격만 보관합니다. 일정/원고/기도제목과 인증 정보는 저장하지 않습니다.",
+  "sources": [
+    {
+      "id": "calendar",
+      "name": "목양 캘린더",
+      "url": "https://shepherd-calendar-sejin.indigodrum129.chatgpt.site/",
+      "mode": "private",
+      "data": "로그인된 이용자별 클라우드 저장"
+    },
+    {
+      "id": "dawn",
+      "name": "새벽기도 스케줄러",
+      "url": "https://shepherdsdesk.github.io/shepherds-desk/dawn-scheduler/",
+      "mode": "read-only",
+      "data": "Firebase 연도별 원본 조회"
+    },
+    {
+      "id": "pastoral",
+      "name": "목회일정표",
+      "url": "https://shepherdsdesk.github.io/shepherds-desk/dawn-scheduler/",
+      "mode": "read-only",
+      "data": "Firebase 목회일정 원본 및 2027 기본안"
+    },
+    {
+      "id": "meditation",
+      "name": "매일의 묵상",
+      "url": "https://shepherdsdesk.github.io/muksang/",
+      "mode": "authorized-link",
+      "data": "사용자의 전용 링크로 브라우저에서 암호 해독 후 촬영·송출 일정 조회"
+    },
+    {
+      "id": "lexio",
+      "name": "렉시오",
+      "url": "https://shepherdsdesk.github.io/lexio/app/",
+      "mode": "handoff",
+      "data": "기존 #mk= 인코딩 규격을 통한 묵상 원고 열기"
+    },
+    {
+      "id": "prayer",
+      "name": "365 기도동행",
+      "url": "https://mokyangdesk.com/",
+      "mode": "installation-required",
+      "data": "설치본 주소 연결 및 ICS 일정 가져오기; 실제 설치본 API 인증 필요"
+    }
+  ]
+}
