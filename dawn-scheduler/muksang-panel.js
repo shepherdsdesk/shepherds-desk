@@ -13,6 +13,9 @@ box.append(head,ctl,body,foot);document.body.append(tab,box);
 async function get(){
   const k=ls('muksang-k');if(!/^[0-9a-f]{32}$/.test(k||''))return null;
   const key=await crypto.subtle.importKey('raw',Uint8Array.from(k.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['decrypt']);
+  const dec=b=>{b=new Uint8Array(b);return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))};
+  // 이름과 일정은 미디어팀 시트가 원본입니다. 촬영표와 같은 방식(sheet.js)으로 읽습니다
+  try{if(!window.MKS)await new Promise((ok,no)=>{const s=el('script');s.src='/muksang/sheet.js?v=1';s.onload=ok;s.onerror=no;document.head.append(s)});await MKS.setup(dec);const s=await MKS.read().catch(e=>{console.warn(e);return MKS.cached()});return{rows:s?MKS.mix(s,MKS.base):MKS.base.filter(r=>r.film)}}catch(e){console.warn(e)}
   const open=async b=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))));
   try{const c=new AbortController(),w=setTimeout(()=>c.abort(),8000);const r=await fetch(SB,{method:'POST',signal:c.signal,headers:{apikey:PK,'Content-Type':'application/json'},body:'{}'});const j=await r.json();clearTimeout(w);if(j.body)return await open(Uint8Array.from(atob(j.body),q=>q.charCodeAt(0)))}catch(e){console.warn(e)}
   const r=await fetch('/muksang/d/data.bin',{cache:'no-store'});if(!r.ok)throw Error(r.status);return open(new Uint8Array(await r.arrayBuffer()))}
@@ -26,7 +29,7 @@ function draw(){
 async function show(){
   box.hidden=false;document.body.classList.add('mk-open');tab.setAttribute('aria-expanded','true');x.focus();ctl.hidden=true;body.replaceChildren(el('p','불러오는 중입니다.'));
   try{const d=await get();if(!d)return body.replaceChildren(el('p','받으신 묵상 촬영표 링크를 이 기기의 같은 브라우저에서 한 번 열어 주세요. 그다음부터 여기에서도 보입니다.'));
-    rows=d.rows;const names=[...new Set(rows.map(r=>r.name))].sort((p,q)=>p.localeCompare(q,'ko')),o=(v,s)=>{const e=el('option',s);e.value=v;return e};sel.replaceChildren(o('','전체 목사님'),...names.map(v=>o(v,v+' 목사님')));
+    rows=d.rows;const names=[...new Set(rows.map(r=>r.name))].sort((p,q)=>p.localeCompare(q,'ko')),o=(v,s)=>{const e=el('option',s);e.value=v;return e};sel.replaceChildren(o('','전체'),...names.map(v=>o(v,window.MKS?MKS.call(v):v+' 목사님')));
     let pre=ls('mk-panel-name');if(pre===null)try{pre=JSON.parse(ls('muksang-v2')||'{}').name}catch{}sel.value=names.includes(pre)?pre:'';ctl.hidden=false;draw()}
   catch(e){console.error(e);body.replaceChildren(el('p','촬영 일정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'))}}
 const hide=()=>{box.hidden=true;document.body.classList.remove('mk-open');tab.setAttribute('aria-expanded','false');tab.focus()};
