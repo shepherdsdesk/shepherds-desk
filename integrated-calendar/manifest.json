@@ -1,13 +1,13 @@
 {
-  "version": 3,
+  "version": 4,
   "development": "GitHub 저장소는 코드와 연동 규격만 보관합니다. 일정/원고/기도제목과 인증 정보는 저장하지 않습니다.",
   "sources": [
     {
       "id": "calendar",
       "name": "목양 캘린더",
-      "url": "https://shepherd-calendar-sejin.indigodrum129.chatgpt.site/",
-      "mode": "private",
-      "data": "로그인된 이용자별 클라우드 저장"
+      "url": "https://shepherdsdesk.github.io/shepherds-desk/integrated-calendar/",
+      "mode": "firebase-owner",
+      "data": "Google 계정 인증 및 사용자 UID별 Firestore 전용 저장"
     },
     {
       "id": "dawn",
@@ -44,5 +44,6 @@
       "mode": "installation-required",
       "data": "설치본 주소 연결 및 ICS 일정 가져오기; 실제 설치본 API 인증 필요"
     }
-  ]
+  ],
+  "previousCalendar": "https://shepherd-calendar-sejin.indigodrum129.chatgpt.site/"
 }
