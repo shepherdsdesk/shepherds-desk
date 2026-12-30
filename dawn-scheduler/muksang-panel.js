@@ -15,7 +15,7 @@ async function get(){
   const key=await crypto.subtle.importKey('raw',Uint8Array.from(k.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['decrypt']);
   const dec=b=>{b=new Uint8Array(b);return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))};
   // 이름과 일정은 미디어팀 시트가 원본입니다. 촬영표와 같은 방식(sheet.js)으로 읽습니다
-  try{if(!window.MKS)await new Promise((ok,no)=>{const s=el('script');s.src='/muksang/sheet.js?v=1';s.onload=ok;s.onerror=no;document.head.append(s)});await MKS.setup(dec);const s=await MKS.read().catch(e=>{console.warn(e);return MKS.cached()});return{rows:s?MKS.mix(s,MKS.base):MKS.base.filter(r=>r.film)}}catch(e){console.warn(e)}
+  try{if(!window.MKS)await new Promise((ok,no)=>{const s=el('script');s.src='/muksang/sheet.js?v=2';s.onload=ok;s.onerror=no;document.head.append(s)});await MKS.setup(dec);const s=await MKS.read().catch(e=>{console.warn(e);return MKS.cached()});return{rows:s?MKS.mix(s,MKS.base):MKS.base.filter(r=>r.film)}}catch(e){console.warn(e)}
   const open=async b=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12))));
   try{const c=new AbortController(),w=setTimeout(()=>c.abort(),8000);const r=await fetch(SB,{method:'POST',signal:c.signal,headers:{apikey:PK,'Content-Type':'application/json'},body:'{}'});const j=await r.json();clearTimeout(w);if(j.body)return await open(Uint8Array.from(atob(j.body),q=>q.charCodeAt(0)))}catch(e){console.warn(e)}
   const r=await fetch('/muksang/d/data.bin',{cache:'no-store'});if(!r.ok)throw Error(r.status);return open(new Uint8Array(await r.arrayBuffer()))}
