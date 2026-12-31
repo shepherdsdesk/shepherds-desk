@@ -108,3 +108,6 @@ try{if(user){try{await getDocs(collection(cloud,'members'));isAdmin=true}catch{i
 
 // 연간 일정표가 늦게 로드되어도 현재 공동 일정을 요청할 수 있습니다.
 window.addEventListener('dawn:request-schedule',()=>{if(!adminView&&!scheduleCampus&&ready&&existing.size)window.dispatchEvent(new CustomEvent('dawn:schedule',{detail:{year:y,scope:'all',rows:db.years[y]||{}}}))});
+
+// The release updater must never interrupt a shared write or unsaved admin edit.
+window.dawnUpdateCanApply=()=>!layoutDirty&&!layoutSaving&&!countSaving&&!copyBusy&&![...saveStates.values()].some(v=>v==='pending'||v==='failed');
