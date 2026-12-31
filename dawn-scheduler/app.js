@@ -40,7 +40,66 @@ document.addEventListener('focusout',e=>{if(e.target.matches('#weeks input, #wee
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function addDays(d,n){let a=new Date(d);a.setDate(a.getDate()+n);return a}function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}function fmt(d){return (d.getMonth()+1)+'/'+d.getDate()}function weeks(){let d=new Date(y,0,1);while(d.getDay()!=1)d=addDays(d,1);let a=[];while(d.getFullYear()==y){a.push(d);d=addDays(d,7)}return a}function store(d){let k=iso(d);db.years[y]??={};let w=db.years[y][k]??={};w.days??={};w.b??='';w.d??='';w.status??='예정';w.event??='';return w}function opts(value){return '<option value="">미배정</option>'+sortPeople(new Set([...db.people,...(value&&!db.people.includes(value)?[value]:[])])).map(n=>'<option '+(n===value?'selected':'')+'>'+esc(n)+'</option>').join('')}function dayFields(v,k,c,i){return visibleFields(c).map(f=>'<label class="daily-field"><span class="mobile-field-label">'+esc(f.label)+'</span><textarea rows="1" aria-label="'+esc(f.label)+'" placeholder="'+esc(f.label)+'" maxlength="2000" '+(f.id===2?'data-hymn="1" ':'')+'data-day="'+k+'|'+c+'|'+i+'|'+f.id+'">'+esc(v?.[f.id])+'</textarea></label>').join('')}
 function fitField(t){t.style.height='auto';t.style.height=Math.max(42,t.scrollHeight+2)+'px'}
 function alignWeek(week){if(!week)return;const campuses=Array.from(week.querySelectorAll('.campus'));const rows=campuses.map(c=>Array.from(c.querySelectorAll('.days .day'))),heads=campuses.map(c=>c.querySelector('.campushead'));for(const head of heads)if(head)head.style.minHeight='';for(const group of rows)for(const row of group)row.style.minHeight='';if(campuses.length!==2||Math.abs(campuses[0].getBoundingClientRect().top-campuses[1].getBoundingClientRect().top)>3)return;const hh=Math.max(...heads.map(h=>h?.getBoundingClientRect().height||0));for(const head of heads)if(head)head.style.minHeight=Math.ceil(hh)+'px';const heights=rows[0].map((r,i)=>Math.max(r.getBoundingClientRect().height,rows[1][i]?.getBoundingClientRect().height||0));for(const group of rows)group.forEach((r,i)=>r.style.minHeight=Math.ceil(heights[i])+'px')}
-function fitFields(){const fields=Array.from(document.querySelectorAll('#weeks textarea'));fields.forEach(t=>t.style.height='auto');const heights=fields.map(t=>Math.max(42,t.scrollHeight+2));fields.forEach((t,i)=>t.style.height=heights[i]+'px');document.querySelectorAll('#weeks .week').forEach(alignWeek)}
+// Size columns from the actual rendered font and the longest entry in each week.
+function distributeColumns(preferred,minimum,available){
+  if(!preferred.length)return [];
+  const sum=x=>x.reduce((a,b)=>a+b,0),minSum=sum(minimum),wantSum=sum(preferred);
+  let widths;
+  if(available<=minSum)widths=minimum.map(n=>available*n/Math.max(1,minSum));
+  else if(available<wantSum){const room=available-minSum,need=wantSum-minSum;widths=minimum.map((n,i)=>n+(preferred[i]-n)*room/Math.max(1,need))}
+  else {const extra=(available-wantSum)/preferred.length;widths=preferred.map(n=>n+extra)}
+  return widths.map(n=>Math.max(.01,n));
+}
+function sizeWeeklyColumns(weeks){
+  if(!matchMedia('(min-width:801px)').matches)return;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const cache=new Map(),px=x=>parseFloat(x)||0;
+  const measure=(font,value)=>{
+    const key=font+'\n'+value;
+    if(cache.has(key))return cache.get(key);
+    ctx.font=font;const width=Math.max(0,...String(value).split(/\r?\n/).map(line=>ctx.measureText(line).width));cache.set(key,width);return width;
+  };
+  const plans=weeks.map(week=>{
+    const grid=week.querySelector('.campuses');
+    const campuses=Array.from(grid?.querySelectorAll('.campus')||[]).map(campus=>{
+      const days=campus.querySelector('.days'),row=days?.querySelector('.day:not(.labels)'),first=row?.querySelector('textarea');
+      if(!days||!row)return null;
+      const css=first?getComputedStyle(first):getComputedStyle(row);
+      const font=[css.fontWeight,css.fontSize,css.fontFamily].join(' ');
+      const pad=first?px(css.paddingLeft)+px(css.paddingRight)+px(css.borderLeftWidth)+px(css.borderRightWidth)+6:24;
+      const fields=visibleFields(campus.dataset.campus);
+      const values=Array.from(days.querySelectorAll('textarea'));
+      const preferred=fields.map(f=>{
+        const matching=values.filter(t=>Number(t.dataset.day.split('|').at(-1))===f.id);
+        const widest=Math.max(measure(font,f.label),...matching.map(t=>measure(font,t.value||'')));
+        return Math.min(440,Math.max(({0:86,1:118,2:100,3:100}[f.id]||90),Math.ceil(widest+pad)))
+      });
+      const minimum=fields.map((f,i)=>f.id===0?Math.min(190,preferred[i]):Math.min(preferred[i],f.id===1?112:92));
+      const dayStyle=getComputedStyle(days),rowStyle=getComputedStyle(row),date=52,gap=px(rowStyle.columnGap);
+      const chrome=px(dayStyle.paddingLeft)+px(dayStyle.paddingRight)+2+date+gap*fields.length;
+      return {days,row,date,gap,preferred,minimum,desired:chrome+preferred.reduce((s,n)=>s+n,0)}
+    }).filter(Boolean);
+    return {grid,campuses}
+  });
+  // Give the busier campus more real room instead of a fixed 50/50 split.
+  if(matchMedia('(min-width:1251px)').matches)for(const {grid,campuses} of plans){
+    if(!grid||campuses.length!==2)continue;
+    const [b,d]=campuses;const available=grid.clientWidth-px(getComputedStyle(grid).columnGap);
+    if(available<=0)continue;
+    const lower=Math.min(.44,320/available);
+    const ratio=Math.min(1-lower,Math.max(lower,b.desired/Math.max(1,b.desired+d.desired)));
+    grid.style.setProperty('--campus-grid','minmax(0,'+ratio.toFixed(4)+'fr) minmax(0,'+(1-ratio).toFixed(4)+'fr)');
+  }
+  const layouts=plans.flatMap(({campuses})=>campuses.map(p=>{
+    const available=p.row.getBoundingClientRect().width-p.date-p.gap*p.preferred.length;
+    if(available<=0)return null;
+    const widths=distributeColumns(p.preferred,p.minimum,available);
+    return {days:p.days,columns:[p.date+'px',...widths.map(n=>'minmax(0,'+n.toFixed(3)+'fr)')].join(' ')}
+  })).filter(Boolean);
+  for(const {days,columns} of layouts)days.style.setProperty('--measured-field-grid',columns);
+}
+function fitFields(){const weeks=Array.from(document.querySelectorAll('#weeks .week'));sizeWeeklyColumns(weeks);const fields=Array.from(document.querySelectorAll('#weeks textarea'));fields.forEach(t=>t.style.height='auto');const heights=fields.map(t=>Math.max(42,t.scrollHeight+2));fields.forEach((t,i)=>t.style.height=heights[i]+'px');weeks.forEach(alignWeek)}
 let hymnMenu=document.createElement('div');hymnMenu.className='hymn-menu hide';hymnMenu.setAttribute('role','listbox');document.body.append(hymnMenu);let hymnTarget=null;
 function closeHymns(){hymnMenu.classList.add('hide');hymnTarget=null}
 function suggestHymns(t){let q=t.value.trim().toLowerCase(),hits=db.hymns.filter(h=>!q||h.toLowerCase().includes(q)).sort((a,b)=>Number(parseInt(b)===Number(q.replace(/장$/,'')))-Number(parseInt(a)===Number(q.replace(/장$/,'')))).slice(0,20);if(!hits.length){closeHymns();return}hymnTarget=t;hymnMenu.replaceChildren(...hits.map(h=>{let b=document.createElement('button');b.type='button';b.textContent=h;b.setAttribute('role','option');b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{t.value=h;fitField(t);closeHymns();t.focus();t.dispatchEvent(new Event('change',{bubbles:true}));};return b}));let r=t.getBoundingClientRect();hymnMenu.style.left=Math.max(8,Math.min(r.left,innerWidth-290))+'px';hymnMenu.style.top=Math.min(r.bottom+4,innerHeight-220)+'px';hymnMenu.style.width=Math.min(innerWidth-16,Math.max(280,r.width))+'px';hymnMenu.classList.remove('hide')}
