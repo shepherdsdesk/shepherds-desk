@@ -75,7 +75,7 @@ function dawnEvents(){if(!dawnRows)return [];const rows=[];for(const [date,w] of
 function allNames(){let names=[...new Set([...officialRows(),...dawnEvents()].map(r=>canonical(r.name)).filter(Boolean))];for(const o of document.getElementById('person')?.options||[]){if(o.value&&!names.some(n=>same(n,o.value)))names.push(o.value)}return names.sort((a,b)=>a.localeCompare(b,'ko-KR'))}
 function fillSelect(s,blank,preferred){const names=allNames(),old=s.value;s.replaceChildren(...['',...names].map(n=>{const o=el('option',n?n+' 목사님':blank);o.value=n;return o}));const want=[preferred,old,read(key),read('mk-panel-name')].find(n=>n&&names.some(x=>same(x,n)));s.value=want?names.find(x=>same(x,want)):''}
 function chooseAnnual(preferred){fillSelect(annualSel,'목회자 선택',preferred);if(annualSel.value)write(key,annualSel.value)}
-async function loadData(){if(loadPromise)return loadPromise;loading=true;loadPromise=(async()=>{try{const res=await fetch('service-schedule-2027.json',{cache:'no-store'});if(!res.ok)throw Error('일정표 응답 오류 '+res.status);const d=await res.json();if(!official.every(k=>Array.isArray(d[k]))||!d.revision||!d.image)throw Error('일정표 형식 오류');data=d;revision.textContent=d.year+'년 · '+d.revision+' 기준';return d}catch(e){console.warn('예배 일정',e);if(!data)revision.textContent='일정표 연결 실패';return data}finally{loading=false;loadPromise=null}})();return loadPromise}
+async function loadData(){if(loadPromise)return loadPromise;loading=true;loadPromise=(async()=>{try{const res=await fetch('service-schedule-2027.json',{cache:'no-store'});if(!res.ok)throw Error('일정표 응답 오류 '+res.status);const d=await res.json();if(!official.every(k=>Array.isArray(d[k]))||!d.revision||!d.image)throw Error('일정표 형식 오류');data=d;cueEnsureDefaults();revision.textContent=d.year+'년 · '+d.revision+' 기준';return d}catch(e){console.warn('예배 일정',e);if(!data)revision.textContent='일정표 연결 실패';return data}finally{loading=false;loadPromise=null}})();return loadPromise}
 function draw(){
  for(const [k,b] of navButtons)b.setAttribute('aria-pressed',String(mode===k));
  label.hidden=sel.hidden=mode==='image';body.replaceChildren();summary.textContent='';
@@ -179,10 +179,29 @@ function cueDefault(date,part){
 }
 function cueStorageId(date,part){return cueKey+'|'+date+'|'+part}
 function cueRead(date,part){const raw=localStorage.getItem(cueStorageId(date,part));if(!raw)return null;const r=JSON.parse(raw);if(!Array.isArray(r.rows)||!r.rows.every(x=>Array.isArray(x)&&x.length===8&&x.every(v=>typeof v==='string'))||typeof r.ads!=='string'||typeof r.pastorNote!=='string')throw Error('큐시트 저장 형식 오류');return r}
+
+/* Keep prepared drafts separate from records explicitly saved by a pastor. */
+let cuePrepared={total:0,ready:0,unavailable:0};
+function cueEnsureDefaults(){
+ if(!data)return cuePrepared;
+ const stats={total:0,ready:0,unavailable:0};
+ for(const r of data.social){const part=Number(r.part);if(!cueRows[part]||!r.date)continue;stats.total++;
+  try{
+   const current=cueRead(r.date,part);
+   if(!current||current.autoDefault===true){
+    const draft={...cueDefault(r.date,part),autoDefault:true};
+    if(!current||JSON.stringify(current)!==JSON.stringify(draft))localStorage.setItem(cueStorageId(r.date,part),JSON.stringify(draft));
+   }
+   stats.ready++;
+  }catch(e){stats.unavailable++}
+ }
+ cuePrepared=stats;return stats;
+}
+
 const cueStyle=el('style');cueStyle.textContent=String.raw`
 #socialCueOpen{color:#176b64;border-color:#176b64;background:#fff}
 .sv-cue-row{grid-column:1/-1;display:flex;justify-content:flex-end}.sv-cue-row button{font-size:12px;color:#176b64;padding:6px 10px;border-color:#c2dbd4}
-.sv-cue-picker{display:grid;gap:12px;background:white;border:1px solid #dbe5e7;border-radius:10px;padding:15px}.sv-cue-picker label{font-weight:650;font-size:13px;display:grid;gap:5px}.sv-cue-picker .sv-cue-parts{display:grid;gap:7px}.sv-cue-parts button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px}.sv-cue-parts button small{color:#52646d;font-weight:500}
+.sv-cue-picker{display:grid;gap:12px;background:white;border:1px solid #dbe5e7;border-radius:10px;padding:15px}.sv-cue-picker label{font-weight:650;font-size:13px;display:grid;gap:5px}.sv-cue-picker .sv-cue-parts{display:grid;gap:7px}.sv-cue-parts button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px}.sv-cue-parts button small{color:#52646d;font-weight:500;white-space:nowrap}.sv-cue-parts button small.cue-auto{color:#176b64;font-weight:650}.sv-cue-prepared{font-size:12px;color:#176b64;background:#eef7f3;border-radius:7px;padding:9px 10px;margin:0}.sv-cue-all{font-size:12px;padding:6px 9px;color:#176b64;justify-self:start}
 #cueDialog{width:min(96vw,1450px);max-width:none;max-height:94dvh;padding:0;border:1px solid #d2dfde;border-radius:14px;color:#182638;background:#f5f8f7;overflow:auto;box-shadow:0 20px 70px #14292d44}
 #cueDialog::backdrop{background:#142d3685}.cue-head{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#183b43;color:white;padding:15px 20px;position:sticky;top:0;z-index:2}.cue-head h2{margin:0;font-size:21px}.cue-head p{margin:3px 0 0;color:#c5dcda;font-size:13px}.cue-head button{padding:8px 12px}.cue-edit{padding:14px 18px}.cue-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}.cue-actions .muted{margin-left:auto}.cue-grid{overflow:auto;border:1px solid #cddbd9;background:white}.cue-table{width:100%;min-width:1040px;border-collapse:collapse;table-layout:fixed}.cue-table th{background:#e5efed;color:#183b43;font-size:12px;padding:8px 4px;border:1px solid #cedad8}.cue-table td{padding:4px;border:1px solid #dae4e2;vertical-align:top}.cue-table td textarea{display:block;width:100%;min-height:45px;resize:vertical;border:1px solid #d4dfdd;border-radius:4px;padding:6px;font:13px/1.4 system-ui;color:inherit;background:white}.cue-table td textarea:focus{outline:2px solid #87beb4}.cue-table .cue-remove{font-size:13px;padding:6px;color:#9d3232;width:100%}.cue-notes{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:14px}.cue-notes label{display:grid;gap:6px;font-weight:650}.cue-notes textarea{width:100%;min-height:130px;padding:10px;border:1px solid #ccd9d7;border-radius:8px;resize:vertical;font:14px/1.6 system-ui}.cue-status{min-height:20px;color:#176b64;margin:8px 0;font-size:13px}.cue-status.error{color:#9d3232}.cue-printview{display:none}
 @media(max-width:700px){#cueDialog{width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.cue-head{padding:12px}.cue-head h2{font-size:17px}.cue-edit{padding:10px}.cue-notes{grid-template-columns:1fr}.cue-table td textarea{font-size:16px}.cue-actions .muted{margin-left:0;flex-basis:100%}}
@@ -237,7 +256,7 @@ const cueStyle=el('style');cueStyle.textContent=String.raw`
 `;document.head.append(cueStyle);
 const cueDialog=el('dialog');cueDialog.id='cueDialog';cueDialog.setAttribute('aria-label','사회자 큐시트 작성');
 const cueHead=el('div',null,'cue-head'),cueHeadText=el('div'),cueTitle=el('h2'),cueOwner=el('p'),cueClose=btn('닫기');cueHeadText.append(cueTitle,cueOwner);cueHead.append(cueHeadText,cueClose);
-const cueEdit=el('div',null,'cue-edit'),cueActions=el('div',null,'cue-actions'),cueSave=btn('저장','primary'),cuePrint=btn('인쇄 / PDF'),cueAdd=btn('순서 추가'),cueRecalc=btn('시간 계산'),cueHint=el('span','브라우저에만 저장 · 다른 기기와 공유되지 않음','muted');cueActions.append(cueSave,cuePrint,cueAdd,cueRecalc,cueHint);
+const cueEdit=el('div',null,'cue-edit'),cueActions=el('div',null,'cue-actions'),cueSave=btn('저장','primary'),cuePrint=btn('인쇄 / PDF'),cueAdd=btn('+ 순서 추가'),cueRecalc=btn('시간 계산'),cueHint=el('span','기본 양식 자동작성 · 수정 내용은 저장 버튼으로 이 기기에 보관','muted');cueActions.append(cueSave,cuePrint,cueAdd,cueRecalc,cueHint);
 const cueGrid=el('div',null,'cue-grid'),cueNotes=el('div',null,'cue-notes'),cueAds=el('textarea'),cuePastorNote=el('textarea'),cueMsg=el('p',null,'cue-status'),cuePrintView=el('section',null,'cue-printview');
 cueAds.placeholder='새가족 안내 및 주일 광고를 입력하세요';cuePastorNote.placeholder='담임목사 광고 또는 진행 참고사항';
 for(const [t,field] of [['사회자 광고 멘트',cueAds],['담임목사 안내 / 메모',cuePastorNote]]){const l=el('label',t);l.append(field);cueNotes.append(l)}
@@ -263,9 +282,9 @@ function cueRender(){
   const td=el('td',null,'cue-delete-cell'),rm=btn('×','cue-remove');rm.setAttribute('aria-label',(i+1)+'번째 순서 삭제');rm.onclick=()=>{if(cueWorking.rows.length===1)return;cueWorking.rows.splice(i,1);cueExpanded=new Set([...cueExpanded].filter(n=>n!==i).map(n=>n>i?n-1:n));cueMark();cueRender()};td.append(rm);r.append(td);tb.append(r)
  });table.append(th,tb);cueGrid.append(table);cueAds.value=cueWorking.ads;cuePastorNote.value=cueWorking.pastorNote
 }
-function cueOpen(date,part){if(!data||!data.social.some(r=>r.date===date&&Number(r.part)===part))return;try{const def=cueDefault(date,part),saved=cueRead(date,part);cueCtx={date,part,assigned:def.assigned};cueWorking=saved||def;cueExpanded.clear();cueTitle.textContent=date.slice(0,4)+'년 '+fmt(date)+' '+part+'부 예배 큐시트';cueOwner.textContent='공식 사회자: '+(cuePastor(def.assigned)||'미정');cueRender();cueDirty=false;cueStatus(saved?'저장된 큐시트':date==='2027-01-03'?'첨부 HWP 기준 초안 · 확인 후 저장':'부별 기본 양식 · 주일별 내용을 입력해 주세요.');if(saved&&saved.assigned!==def.assigned)cueStatus('공식 사회자 배정이 변경되었습니다. 작성된 출연자를 확인해 주세요.',true);if(!cueDialog.open)cueDialog.showModal()}catch(e){alert('큐시트를 읽을 수 없습니다. 기존 브라우저 저장 내용을 확인해 주세요.')}}
+function cueOpen(date,part){if(!data||!data.social.some(r=>r.date===date&&Number(r.part)===part))return;try{const def=cueDefault(date,part),saved=cueRead(date,part);cueCtx={date,part,assigned:def.assigned};cueWorking=saved&&saved.autoDefault!==true?saved:def;cueExpanded.clear();cueTitle.textContent=date.slice(0,4)+'년 '+fmt(date)+' '+part+'부 예배 큐시트';cueOwner.textContent='공식 사회자: '+(cuePastor(def.assigned)||'미정');cueRender();cueDirty=false;cueStatus(saved&&saved.autoDefault!==true?'저장된 큐시트':date==='2027-01-03'?'기본 자동작성 · 1월 3일 제공 양식 기준':'기본 자동작성 · 주일별 찬양, 본문, 광고를 확인해 주세요.');if(saved&&saved.autoDefault!==true&&saved.assigned!==def.assigned)cueStatus('공식 사회자 배정이 변경되었습니다. 작성된 출연자를 확인해 주세요.',true);if(!cueDialog.open)cueDialog.showModal()}catch(e){alert('큐시트를 읽을 수 없습니다. 기존 브라우저 저장 내용을 확인해 주세요.')}}
 cueAds.oninput=()=>{cueWorking.ads=cueAds.value;cueMark()};cuePastorNote.oninput=()=>{cueWorking.pastorNote=cuePastorNote.value;cueMark()};
-cueSave.onclick=()=>{if(!cueCtx)return;try{localStorage.setItem(cueStorageId(cueCtx.date,cueCtx.part),JSON.stringify({...cueWorking,assigned:cueCtx.assigned}));cueDirty=false;cueStatus('저장 완료 · 이 브라우저에서 다시 열 수 있습니다.')}catch(e){cueStatus('저장 실패 · 브라우저 저장 공간을 확인하세요.',true)}};
+cueSave.onclick=()=>{if(!cueCtx)return;try{localStorage.setItem(cueStorageId(cueCtx.date,cueCtx.part),JSON.stringify({...cueWorking,assigned:cueCtx.assigned,autoDefault:false}));cueDirty=false;cueStatus('저장 완료 · 이 브라우저에서 다시 열 수 있습니다.')}catch(e){cueStatus('저장 실패 · 브라우저 저장 공간을 확인하세요.',true)}};
 cueAdd.onclick=()=>{cueWorking.rows.push(['','','','','','','','']);cueExpanded.add(cueWorking.rows.length-1);cueMark();cueRender();cueGrid.querySelector('tbody tr:last-child textarea')?.focus()};
 cueRecalc.onclick=()=>{const m=cueWorking.rows[0]?.[0].match(/^([01]\d|2[0-3]):([0-5]\d)/);if(!m||cueWorking.rows.some(r=>!/^(\d{1,3})$/.test(r[1].trim()))){cueStatus('첫 순서의 시작 시간(HH:MM)과 각 소요 시간을 분 단위 숫자로 입력하세요.',true);return}let mins=+m[1]*60+ +m[2];if(mins+cueWorking.rows.reduce((a,r)=>a+Number(r[1]),0)>=1440){cueStatus('종료 시간이 자정을 넘습니다. 소요 시간을 확인하세요.',true);return}const fmtTime=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');for(const row of cueWorking.rows){const end=mins+Number(row[1]);row[0]=fmtTime(mins)+'-'+fmtTime(end);mins=end}cueMark();cueRender()};
 cueClose.onclick=()=>{if(!cueDirty||confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))cueDialog.close()};cueDialog.addEventListener('cancel',e=>{if(cueDirty&&!confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))e.preventDefault()});
@@ -311,11 +330,19 @@ function cuePreviewActions(){
 
 cuePrint.onclick=()=>{if(!cueCtx)return;cuePrintView.replaceChildren(el('h2',cueTitle.textContent),el('p',cueOwner.textContent));const t=el('table');cueCols(t,false);const th=el('thead'),r=el('tr');for(const c of cueColumns)r.append(el('th',c));th.append(r);const tb=el('tbody');for(const row of cueWorking.rows){const tr=el('tr');for(const v of row)tr.append(el('td',v));tb.append(tr)}t.append(th,tb);const sc=el('div',null,'cue-preview-scroll');sc.append(t);cuePrintView.append(sc);if(cueWorking.ads)cuePrintView.append(el('h3','사회자 광고'),el('p',cueWorking.ads));if(cueWorking.pastorNote)cuePrintView.append(el('h3','담임목사 안내 / 메모'),el('p',cueWorking.pastorNote));cuePreviewActions()};window.addEventListener('afterprint',()=>document.body.classList.remove('cue-print'));cueDialog.addEventListener('close',()=>{cuePreviewClose();if(!drawer.hidden&&mode==='cue')draw()});
 let cueSelectedDate='';
-function drawCuePicker(){const dates=[...new Set(data.social.filter(r=>!sel.value||same(r.name,sel.value)).map(r=>r.date))].sort();if(!dates.length){body.append(el('p','해당 목회자의 주일 사회 배정이 없습니다. 전체 목회자를 선택하면 모든 주일을 볼 수 있습니다.','sv-empty'));return}
- const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());if(!dates.includes(cueSelectedDate))cueSelectedDate=dates.find(d=>d>=today)||dates.at(-1);const box=el('div',null,'sv-cue-picker'),dateSelect=el('select'),l=el('label','주일 선택');for(const d of dates){const o=el('option',fmt(d));o.value=d;dateSelect.append(o)}dateSelect.value=cueSelectedDate;l.append(dateSelect);box.append(l);dateSelect.onchange=()=>{cueSelectedDate=dateSelect.value;draw()};
- const parts=el('div',null,'sv-cue-parts');for(const r of data.social.filter(r=>r.date===cueSelectedDate).sort((a,b)=>a.part-b.part)){const p=Number(r.part),b=btn('');let stateText='새 큐시트';try{if(cueRead(r.date,p))stateText='저장됨'}catch(e){stateText='저장 내용 확인 필요'}b.append(el('span',p+'부 · '+cuePastor(r.name)),el('small',stateText));b.onclick=()=>cueOpen(r.date,p);parts.append(b)}box.append(parts,el('p','1·2·3부별로 독립 작성·저장할 수 있습니다. 1월 3일은 제공된 HWP를 기준으로 작성되며, 이후 날짜는 부별 기본 양식을 사용합니다.','sv-note'));body.append(box);summary.textContent='주일예배 사회자 큐시트 · '+dates.length+'주'
+function drawCuePicker(){
+ const dates=[...new Set(data.social.filter(r=>!sel.value||same(r.name,sel.value)).map(r=>r.date))].sort(),allDates=new Set(data.social.map(r=>r.date)).size;
+ const box=el('div',null,'sv-cue-picker');
+ const prepared=el('p',cuePrepared.unavailable?'전체 '+allDates+'주 · '+cuePrepared.total+'개 기본 양식 제공 (일부 저장 상태 확인 필요)':'전체 '+allDates+'주 · '+cuePrepared.total+'개 큐시트 기본 자동작성 완료','sv-cue-prepared');box.append(prepared);
+ if(sel.value){const all=btn('전체 주일 보기','sv-cue-all');all.onclick=()=>{sel.value='';sel.dispatchEvent(new Event('change',{bubbles:true}))};box.append(all)}
+ if(!dates.length){box.append(el('p','해당 목회자의 주일 사회 배정이 없습니다. 전체 주일 보기에서 다른 날짜를 선택하세요.','sv-empty'));body.append(box);return}
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());if(!dates.includes(cueSelectedDate))cueSelectedDate=dates.find(d=>d>=today)||dates.at(-1);
+ const dateSelect=el('select'),l=el('label','주일 선택');for(const d of dates){const o=el('option',fmt(d));o.value=d;dateSelect.append(o)}dateSelect.value=cueSelectedDate;l.append(dateSelect);box.append(l);dateSelect.onchange=()=>{cueSelectedDate=dateSelect.value;draw()};
+ const parts=el('div',null,'sv-cue-parts');for(const r of data.social.filter(r=>r.date===cueSelectedDate).sort((a,b)=>a.part-b.part)){const p=Number(r.part),b=btn('');let stateText='기본 자동작성',automatic=true;try{const saved=cueRead(r.date,p);if(saved&&saved.autoDefault!==true){stateText='저장됨';automatic=false}else if(!saved){stateText='기본 양식 제공'}}catch(e){stateText='저장 내용 확인 필요';automatic=false}b.append(el('span',p+'부 · '+cuePastor(r.name)),el('small',stateText,automatic?'cue-auto':null));b.onclick=()=>cueOpen(r.date,p);parts.append(b)}
+ box.append(parts,el('p','날짜와 예배 부를 선택하면 기본 순서가 바로 열립니다. 필요한 내용만 수정하고 저장하세요. 새 순서는 “+ 순서 추가”로 넣을 수 있습니다. 주일별 찬양·본문·광고와 기도 담당자는 확정 자료에 맞게 입력해 주세요.','sv-note'));body.append(box);summary.textContent='주일예배 사회자 큐시트 · '+dates.length+'주';
 }
 const cueTop=btn('사회자 큐시트');cueTop.id='socialCueOpen';topBtn?.insertAdjacentElement('afterend',cueTop);
 cueTop.onclick=()=>{mode='cue';show()};
+void loadData();
 
 })();
