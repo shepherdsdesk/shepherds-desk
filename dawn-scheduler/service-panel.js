@@ -277,7 +277,7 @@ function cuePdfBlob(){
  const W=1400,H=990,M=42, bottom=H-42, lineH=23, widths=[145,65,155,358,160,125,125,183];
  const xs=[M];widths.forEach(w=>xs.push(xs.at(-1)+w));
  const pages=[];let canvas,ctx,y;
- const font=(size=17,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+size+'px system-ui, -apple-system, "Malgun Gothic", sans-serif';};
+ const font=(size=17,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+size+'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", sans-serif';};
  const txt=(v,x,yy)=>ctx.fillText(v,x,yy);
  function wrap(value,width){const out=[];for(const para of String(value??'').split('\n')){let row='';for(const chr of Array.from(para)){if(row&&ctx.measureText(row+chr).width>width){out.push(row);row=chr}else row+=chr}out.push(row)}return out}
  function page(){if(canvas)pages.push(canvas.toDataURL('image/jpeg',0.94));canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#173b43';font(29,true);txt(cueTitle.textContent,M,52);font(18);txt(cueOwner.textContent,M,82);ctx.textAlign='right';txt(String(pages.length+1),W-M,82);ctx.textAlign='left';y=100}
