@@ -6,8 +6,24 @@ const dt=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},fmt
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch{return null}};
 // The private shared link carries its key only in the URL fragment (never in a query).
 const restricted=['bundang','b','daechi','d'].includes(new URLSearchParams(location.search).get('campus'));
-const incoming=restricted?'':(/^#muksang=([0-9a-f]{32})$/.exec(location.hash)?.[1]||'');
-const keyForLink=()=>incoming||ls('muksang-k')||'';
+const valid=k=>/^[0-9a-f]{32}$/.test(k||'');
+let incoming=restricted?'':(/^#muksang=([0-9a-f]{32})$/.exec(location.hash)?.[1]||'');
+let linked=incoming;
+const remember=k=>{if(restricted||!valid(k))return;linked=k;ls('dawn-muksang-k',k);ls('muksang-k',k)};
+if(incoming)remember(incoming);
+const keyForLink=()=>restricted?'':linked||ls('dawn-muksang-k')||ls('muksang-k')||'';
+function connect(openAfter=false){
+  if(restricted)return;
+  const d=el('dialog');d.className='swap-dialog';const title=el('h2','매일의 묵상 연결');
+  const note=el('p','설치형 앱에서 처음 한 번만 교역자용 묵상 주소를 등록하면 다음부터 바로 열립니다.');
+  const label=el('label','묵상 촬영표 또는 통합 링크');const input=el('input');input.type='text';input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.placeholder='받으신 전체 링크 붙여넣기';input.style.width='100%';label.append(input);
+  const status=el('p',valid(keyForLink())?'현재 이 앱에 연결되어 있습니다.':'','muted');status.setAttribute('role','status');
+  const actions=el('div',null,'row'),cancel=el('button','닫기'),save=el('button',openAfter?'연결하고 열기':'연결 저장','primary');cancel.type=save.type='button';actions.append(cancel,save);d.append(title,note,label,status,actions);document.body.append(d);
+  cancel.onclick=()=>d.close();d.addEventListener('close',()=>d.remove(),{once:true});
+  save.onclick=()=>{const raw=input.value.trim();let k='';try{const u=new URL(raw);if(u.origin===location.origin&&['/muksang/','/muksang/index.html','/shepherds-desk/dawn-scheduler/','/shepherds-desk/dawn-scheduler/index.html'].includes(u.pathname))k=/^#(?:muksang=)?([0-9a-f]{32})(?:\.[^#]*)?$/.exec(u.hash)?.[1]||''}catch{}if(!valid(k)){status.textContent='받으신 전체 주소를 확인해 주세요.';return}remember(k);if(ls('dawn-muksang-k')!==k){status.textContent='이 브라우저에서는 저장이 제한됩니다. 현재 연결로 열 수 있습니다.';if(!openAfter)return}d.close();if(openAfter)location.assign(destination())};
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save.click()}});d.showModal();input.focus()
+}
+window.dawnMuksangPrepareInstall=()=>{const k=keyForLink();if(!valid(k)||restricted)return;remember(k);const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&(navigator.maxTouchPoints>1||/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|Firefox/.test(navigator.userAgent));if(apple){document.querySelector('link[rel="manifest"]')?.remove();const u=new URL(location.href);u.hash='muksang='+k;history.replaceState(null,'',u.href)}};
 const destination=()=>{const k=keyForLink();return '/muksang/'+(!restricted&&/^[0-9a-f]{32}$/.test(k)?'#'+k:'')};
 const tab=el('button','매일의 묵상');tab.id='mkTab';tab.type='button';tab.setAttribute('aria-label','매일의 묵상 바로가기');
 const box=el('aside');box.id='mkDrawer';box.hidden=true;box.setAttribute('aria-label','묵상 촬영 일정');
@@ -38,5 +54,6 @@ async function show(){
     let pre=ls('mk-panel-name');if(pre===null)try{pre=JSON.parse(ls('muksang-v2')||'{}').name}catch{}sel.value=names.includes(pre)?pre:'';ctl.hidden=false;draw()}
   catch(e){console.error(e);body.replaceChildren(el('p','촬영 일정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'))}}
 const hide=()=>{box.hidden=true;document.body.classList.remove('mk-open');tab.focus()};
-tab.onclick=()=>location.assign(destination());a.addEventListener('click',()=>{a.href=destination()});tab.addEventListener('mkschedulepreview',show);x.onclick=hide;sel.onchange=draw;addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)hide()});
+const setup=el('button','묵상 연결 설정');setup.id='mkConnect';setup.type='button';setup.style.display='none';if(!restricted){document.body.append(setup);setup.onclick=()=>connect(false)}
+tab.onclick=()=>{if(!restricted&&!valid(keyForLink()))connect(true);else location.assign(destination())};a.addEventListener('click',e=>{if(!restricted&&!valid(keyForLink())){e.preventDefault();connect(true)}else a.href=destination()});tab.addEventListener('mkschedulepreview',show);x.onclick=hide;sel.onchange=draw;addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)hide()});
 })();
