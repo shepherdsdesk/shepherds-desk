@@ -30,3 +30,27 @@
 #personalScheduleEditor{padding:0;border:1px solid #d3dfdc;border-radius:14px;width:min(510px,calc(100vw - 24px));max-height:90dvh;overflow:auto;background:#fff;color:#182638;box-shadow:0 20px 60px #14292d44}#personalScheduleEditor::backdrop{background:#142d3680}.ps-form{padding:20px;display:grid;gap:14px}.ps-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.ps-head h2{font-size:21px;margin:0}.ps-head p{font-size:13px;color:#62727d;margin:3px 0 0}.ps-head button{padding:7px 10px}.ps-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ps-fields label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:650}.ps-fields .ps-wide{grid-column:1/-1}.ps-fields input,.ps-fields select,.ps-fields textarea{width:100%;min-width:0;font:inherit;color:#182638;background:white;border:1px solid #cfdad9;border-radius:8px;padding:10px;font-weight:400}.ps-fields textarea{resize:vertical}.ps-hint{color:#62727d;font-size:12px;line-height:1.5;margin:0}.ps-error{color:#a12e31;font-size:13px;margin:0}.ps-error:empty{display:none}.ps-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}.ps-actions .ps-delete{margin-right:auto;color:#a12e31;border-color:#e7c8c7}.ps-actions .ps-save{background:#176b64;color:white;border-color:#176b64;min-width:76px;font-weight:700}
 @media(max-width:650px){.an-controls{flex-wrap:wrap}.an-add-personal{margin-left:0}.ps-form{padding:14px}.ps-fields input,.ps-fields select,.ps-fields textarea{font-size:16px}}
 @media print{#personalScheduleEditor,.an-add-personal{display:none!important}.an-table button.an-date-add{font-size:6.5pt;padding:0;color:inherit;box-shadow:none!important}.an-table .an-event.an-personal{border:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.an-table td[data-date]{cursor:default}}
+
+/* One-page print preview: controls, checkboxes, stats and instructions remain on screen only. */
+#annualDialog .an-print-preview[hidden]{display:none!important}
+#annualDialog.an-preview-open>.an-controls,#annualDialog.an-preview-open>.an-legend,#annualDialog.an-preview-open>.an-stats,#annualDialog.an-preview-open>.an-scroll,#annualDialog.an-preview-open>.an-note{display:none!important}
+#annualDialog.an-preview-open .an-head .an-print{display:none}
+.an-print-preview{flex:1;min-height:0;overflow:auto;background:#edf2f2;padding:14px 16px 20px}
+.an-preview-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.an-preview-tools button,.an-preview-tools select,.an-preview-tools a{font-size:13px;padding:8px 11px;border-radius:7px;white-space:nowrap}
+.an-preview-tools label{display:flex;align-items:center;gap:5px;font-weight:650;font-size:12px;color:#385554}
+.an-preview-tools a{background:#176b64;color:#fff;text-decoration:none;font-weight:700}
+.an-preview-message{font-size:12px;color:#536b70;margin:6px 0 12px}
+.an-print-preview img{display:block;width:100%;height:auto;max-width:1600px;margin:0 auto;background:white;box-shadow:0 2px 9px #183b4320}
+@media(max-width:650px){.an-print-preview{padding:9px}.an-preview-tools{gap:5px}.an-preview-tools button,.an-preview-tools select,.an-preview-tools a{font-size:12px;padding:7px 9px}.an-print-preview img{min-width:620px}.an-preview-message{font-size:11px}}
+@page annualSheetA4{size:A4 landscape;margin:5mm}
+@page annualSheetA3{size:A3 landscape;margin:5mm}
+@media print{
+body.annual-print.annual-paper-a4 #annualDialog{page:annualSheetA4}
+body.annual-print.annual-paper-a3 #annualDialog{page:annualSheetA3}
+body.annual-print #annualDialog>.an-head,body.annual-print #annualDialog>.an-controls,body.annual-print #annualDialog>.an-legend,body.annual-print #annualDialog>.an-stats,body.annual-print #annualDialog>.an-scroll,body.annual-print #annualDialog>.an-note,body.annual-print .an-preview-tools,body.annual-print .an-preview-message{display:none!important}
+body.annual-print #annualDialog>.an-print-preview{display:block!important;overflow:visible!important;margin:0!important;padding:0!important;background:white!important;break-inside:avoid}
+body.annual-print #annualDialog>.an-print-preview img{display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;height:auto!important;box-shadow:none!important;margin:0 auto!important;object-fit:contain;break-inside:avoid}
+body.annual-print.annual-paper-a4 #annualDialog>.an-print-preview img{max-height:199mm!important}
+body.annual-print.annual-paper-a3 #annualDialog>.an-print-preview img{max-height:286mm!important}
+}
