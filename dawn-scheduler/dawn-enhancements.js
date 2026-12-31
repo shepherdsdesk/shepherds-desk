@@ -15,7 +15,7 @@ function installLabel(){const b=$('dawnInstall');b.hidden=installed();b.textCont
 installLabel();window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;installLabel()});window.addEventListener('appinstalled',()=>{installPrompt=null;installLabel()});
 function dialog(title,message){const d=document.createElement('dialog');d.className='dawn-install-dialog';const h=document.createElement('h2'),p=document.createElement('p'),b=document.createElement('button');h.textContent=title;p.textContent=message;b.textContent='확인';b.addEventListener('click',()=>d.close());d.append(h,p,b);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});if(typeof d.showModal==='function')d.showModal();else{d.remove();alert(message)}}
 $('dawnInstall').addEventListener('click',async()=>{if(installPrompt){try{await installPrompt.prompt();await installPrompt.userChoice}catch{}finally{installPrompt=null;installLabel()}return;}if(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)dialog('홈 화면에 설치','Safari에서 공유 버튼을 누른 뒤 “홈 화면에 추가”를 선택하세요.');else dialog('앱 설치','Chrome 또는 Edge에서 주소 표시줄의 앱 설치 아이콘 또는 메뉴의 “앱 설치” / “홈 화면에 추가”를 선택하세요. Safari(Mac)는 파일 메뉴에서 “Dock에 추가”를 이용할 수 있습니다.');});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=1',{scope:'./'}).catch(e=>console.warn('PWA',e));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=2',{scope:'./',updateViaCache:'none'}).catch(e=>console.warn('PWA',e));
 const prefix='dawn-alert-v1:'+scope+':';
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+key))??fallback}catch{return fallback}};
 const write=(key,val)=>{try{localStorage.setItem(prefix+key,JSON.stringify(val))}catch{}};
@@ -32,4 +32,61 @@ $('dawnAlertToggle').addEventListener('click',()=>{opened=!opened;$('dawnAlertPa
 $('dawnRead').addEventListener('click',()=>{alerts=[];if(active!==null)write('alerts:'+active,alerts);render();});
 window.addEventListener('dawn:schedule',e=>{const data=e.detail;if(!data||data.scope!==scope)return;const year=String(data.year),norm=normalize(data.rows||{}),previous=lastByYear.get(year)??read('snapshot:'+year,null);let existing=read('alerts:'+year,[]);if(!Array.isArray(existing))existing=[];const changes=previous?diff(previous,norm):[];if(changes.length){existing=[...changes,...existing].slice(0,50);write('alerts:'+year,existing);void notify(changes);}lastByYear.set(year,norm);write('snapshot:'+year,norm);active=year;currentRows=norm;alerts=existing;render();});
 render();
+})();
+/* Deployment detection: compare served asset signatures, not Firebase schedule data. */
+(function autoRelease(){
+ const path=location.pathname,admin=path.endsWith('/admin.html'),publicPage=path.endsWith('/bundang.html'),page=admin?'admin.html':publicPage?'bundang.html':'index.html';
+ const files=[page,'dawn-enhancements.js','dawn-enhancements.css','sw.js',publicPage?'manifest-bundang.webmanifest':'manifest.webmanifest',
+ ...(!publicPage?['app.js','pastoral-calendar.js','pastoral-calendar.css','service-panel.js','service-panel.css','service-schedule-2027.json','muksang-panel.js','muksang-panel.css']:[])];
+ const storageKey='dawn-release-v1:'+page, param='__dawn_updated';
+ let baseline=readVersion(),firstCheck=true,pending='',checking=false,applying=false,showTimer=0,lastEdit=0,detectedAt=0,lastCheck=0;
+ const url=new URL(location.href),updated=url.searchParams.has(param);
+ if(updated){url.searchParams.delete(param);history.replaceState(history.state,'',url.href);}
+ function readVersion(){try{return localStorage.getItem(storageKey)||''}catch{return ''}}
+ function storeVersion(v){try{localStorage.setItem(storageKey,v)}catch{}}
+ const toast=document.createElement('div');toast.id='dawnReleaseNotice';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');toast.hidden=true;
+ const msg=document.createElement('span'),close=document.createElement('button');close.type='button';close.textContent='닫기';close.setAttribute('aria-label','업데이트 안내 닫기');close.onclick=()=>{toast.hidden=true};
+ toast.append(msg,close);document.body.append(toast);
+ const css=document.createElement('style');css.textContent='#dawnReleaseNotice{position:fixed;z-index:1500;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#183b43;color:white;box-shadow:0 4px 18px #0003;font:600 13px/1.5 system-ui,sans-serif}#dawnReleaseNotice[hidden]{display:none!important}#dawnReleaseNotice button{border:1px solid #acc6c4;background:#fff;color:#183b43;padding:5px 9px;border-radius:6px;white-space:nowrap;font-size:12px} @media print{#dawnReleaseNotice{display:none!important}}';document.head.append(css);
+ function show(message,ms=0){clearTimeout(showTimer);msg.textContent=message;toast.hidden=false;if(ms)showTimer=setTimeout(()=>{toast.hidden=true},ms)}
+ if(updated)show('새벽기도 스케줄러가 최신 버전으로 업데이트되었습니다.',6500);
+ document.addEventListener('input',()=>{lastEdit=Date.now()},true);
+ document.addEventListener('change',()=>{lastEdit=Date.now()},true);
+ function safe(){
+  if(admin||document.hidden||document.querySelector('dialog[open]')||document.body.matches('.service-open,.mk-open,.pastoral-open')||document.querySelector('#dawnMenu[open]'))return false;
+  if(document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))return false;
+  if(document.querySelector('[data-day][title="저장 중"],[data-field][title="저장 중"],[data-day][title="저장 실패"],[data-field][title="저장 실패"]'))return false;
+  if(typeof window.dawnUpdateCanApply==='function'&&!window.dawnUpdateCanApply())return false;
+  return Date.now()-lastEdit>15000;
+ }
+ async function signature(file){
+  const target=new URL(file,document.baseURI);
+  const head=await fetch(target,{method:'HEAD',cache:'no-store'});
+  if(!head.ok)throw Error('release check '+file);
+  const tag=head.headers.get('etag');
+  if(tag)return tag;
+  const get=await fetch(target,{cache:'no-store'});if(!get.ok)throw Error('release check '+file);
+  const bytes=await get.arrayBuffer();const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ }
+ async function check(){
+  if(checking||applying||document.hidden||!navigator.onLine)return;checking=true;lastCheck=Date.now();
+  try{
+   const stamp=JSON.stringify(await Promise.all(files.map(signature)));
+   const first=firstCheck;firstCheck=false;if(!baseline||(updated&&first)){baseline=stamp;storeVersion(stamp);return;}
+   if(stamp!==baseline&&stamp!==pending){pending=stamp;detectedAt=Date.now();show(admin?'새 버전이 준비되었습니다. 관리자 작업을 마치고 일정 화면으로 이동하면 적용됩니다.':'새 버전이 준비되었습니다. 작업이 끝나면 자동으로 업데이트합니다.');}
+   if(stamp===baseline&&pending){pending='';toast.hidden=true;}
+   attempt();
+  }catch(e){console.debug('앱 업데이트 확인 대기',e)}
+  finally{checking=false}
+ }
+ function attempt(){
+  if(!pending||applying||!navigator.onLine||!safe()||Date.now()-detectedAt<2500)return;
+  applying=true;storeVersion(pending);show('최신 버전을 적용합니다…');
+  const next=new URL(location.href);next.searchParams.set(param,String(Date.now()));location.replace(next.href);
+ }
+ setInterval(check,120000);setInterval(attempt,2000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastCheck>15000)void check();attempt()}});
+ window.addEventListener('online',()=>void check());window.addEventListener('pageshow',()=>{if(Date.now()-lastCheck>15000)void check()});
+ void check();
 })();
