@@ -109,7 +109,7 @@ async function openAnnual(preferred){if(!dialog.open)dialog.showModal();const p=
 function acceptDawn(event){if(event.detail?.year!==2027||!event.detail.rows)return;dawnRows=event.detail.rows;if(dialog.open){const current=annualSel.value;chooseAnnual(current);renderAnnual()}}
 window.addEventListener('dawn:schedule',acceptDawn);window.dispatchEvent(new Event('dawn:request-schedule'));
 annualSel.onchange=()=>{write(key,annualSel.value);if([...sel.options].some(o=>same(o.value,annualSel.value)))sel.value=[...sel.options].find(o=>same(o.value,annualSel.value)).value;renderAnnual();if(!drawer.hidden)draw()};annualClose.onclick=()=>dialog.close();print.onclick=()=>{if(!annualSel.value)return;document.body.classList.add('annual-print');window.print()};window.addEventListener('afterprint',()=>document.body.classList.remove('annual-print'));dialog.addEventListener('close',()=>document.body.classList.remove('annual-print'));
-tab.onclick=show;close.onclick=hide;annualOpen.onclick=()=>openAnnual(sel.value);sel.onchange=()=>{write(key,sel.value);draw()};for(const [k,b] of navButtons)b.onclick=()=>{mode=k;draw()};
+tab.onclick=()=>{mode='all';show()};close.onclick=hide;annualOpen.onclick=()=>openAnnual(sel.value);sel.onchange=()=>{write(key,sel.value);draw()};for(const [k,b] of navButtons)b.onclick=()=>{mode=k;draw()};
 document.getElementById('person')?.addEventListener('change',e=>{if(!data)return;const name=e.target.value,match=[...sel.options].find(o=>same(o.value,name));if(match){sel.value=match.value;write(key,match.value);if(!drawer.hidden)draw()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!drawer.hidden&&!dialog.open)hide()});
 
@@ -188,23 +188,85 @@ const cueStyle=el('style');cueStyle.textContent=String.raw`
 @media(max-width:700px){#cueDialog{width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.cue-head{padding:12px}.cue-head h2{font-size:17px}.cue-edit{padding:10px}.cue-notes{grid-template-columns:1fr}.cue-table td textarea{font-size:16px}.cue-actions .muted{margin-left:0;flex-basis:100%}}
 @page cueSheet{size:A4 landscape;margin:8mm}
 @media print{body.cue-print>*:not(#cueDialog){display:none!important}body.cue-print #cueDialog{page:cueSheet;position:static!important;display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;background:white!important}body.cue-print #cueDialog::backdrop{display:none}body.cue-print #cueDialog .cue-edit,body.cue-print #cueDialog .cue-head{display:none!important}.cue-printview{display:block!important;color:#111;font-size:9pt}.cue-printview h2{text-align:center;font-size:15pt;margin:0 0 3mm}.cue-printview p{margin:2mm 0;white-space:pre-wrap}.cue-printview table{width:100%;border-collapse:collapse;table-layout:fixed}.cue-printview th,.cue-printview td{border:1px solid #999;padding:1.3mm;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}.cue-printview th{background:#e8eeed!important}.cue-printview tr{break-inside:avoid}.cue-printview h3{font-size:10pt;margin:3mm 0 1mm}.cue-printview thead{display:table-header-group}}
+
+/* Readable close control and compact, expandable cue steps on touch screens. */
+#cueDialog .cue-head button{background:#f4faf9;color:#183b43;border:1px solid #b9d1d0;border-radius:8px;font-size:13px;font-weight:700;white-space:nowrap;flex:0 0 auto;min-height:36px;padding:7px 12px}
+#cueDialog .cue-head button:hover{background:#dcece9}
+.cue-mobile-summary-cell{display:none}
+.cue-actions .muted{font-size:12px}
+.cue-status{margin:4px 0 10px;min-height:16px}
+.cue-notes label{min-width:0}
+@media screen and (max-width:1000px){
+#cueDialog{inset:0;position:fixed;margin:0;width:100%;max-width:100%;height:100%;height:100dvh;max-height:100%;max-height:100dvh;border:0;border-radius:0;overflow-x:hidden}
+#cueDialog .cue-head{padding:12px 14px;gap:8px;align-items:flex-start}
+#cueDialog .cue-head>div{min-width:0}
+#cueDialog .cue-head h2{font-size:16px;line-height:1.4;letter-spacing:-.02em}
+#cueDialog .cue-head p{font-size:12px;margin-top:3px}
+#cueDialog .cue-head button{font-size:13px;padding:6px 10px}
+.cue-edit{padding:10px 12px 20px}
+.cue-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:5px}
+.cue-actions button{padding:7px 3px;font-size:12px;white-space:nowrap;min-height:36px}
+.cue-actions .muted{grid-column:1/-1;margin:0;font-size:10px}
+.cue-grid{border:0;background:transparent;overflow:visible}
+.cue-table,.cue-table tbody{display:block;width:100%;min-width:0}
+.cue-table colgroup,.cue-table thead{display:none}
+.cue-table tbody{display:grid;gap:7px}
+.cue-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px;min-width:0;padding:0 10px;border:1px solid #d4e1de;border-radius:10px;background:white}
+.cue-table tr>td{display:none;border:0;padding:4px 0 6px;min-width:0}
+.cue-table tr>td.cue-mobile-summary-cell{display:block;grid-column:1/-1;padding:0}
+.cue-table .cue-step-toggle{border:0;width:100%;background:white;font:inherit;color:#182638;text-align:left;display:grid;grid-template-columns:83px minmax(0,1fr) 20px;align-items:center;gap:8px;min-height:61px;padding:9px 0;cursor:pointer}
+.cue-step-time{display:grid;gap:3px;color:#176b64;font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.cue-step-duration{font-size:10px;font-weight:500;color:#758583}
+.cue-step-main{min-width:0;display:grid;gap:2px}
+.cue-step-title{font-size:14px;color:#213a3f;line-height:1.35}
+.cue-step-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11px;line-height:1.45;color:#607472;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.cue-step-arrow{font-size:16px;color:#718b87;text-align:center;font-weight:400}
+.cue-table tr.cue-expanded{padding-bottom:8px;border-color:#99c2b9}
+.cue-table tr.cue-expanded>.cue-mobile-summary-cell{border-bottom:1px solid #e1ebe9;margin-bottom:5px}
+.cue-table tr.cue-expanded>td:not(.cue-mobile-summary-cell){display:block}
+.cue-table tr.cue-expanded>td[data-cue-col="3"],.cue-table tr.cue-expanded>td[data-cue-col="7"],.cue-table tr.cue-expanded>td.cue-delete-cell{grid-column:1/-1}
+.cue-table td[data-cue-col]::before{content:attr(data-label);display:block;font-size:11px;font-weight:650;color:#5c7773;margin-bottom:3px}
+.cue-table td textarea{font-size:16px;line-height:1.45;padding:7px;min-height:38px;border-color:#cddbd8;border-radius:6px}
+.cue-table .cue-remove{width:auto;min-height:32px;padding:5px 12px;font-size:12px}.cue-table .cue-remove::after{content:' 순서 삭제'}
+.cue-notes{grid-template-columns:1fr;margin-top:12px;gap:10px}
+.cue-notes label{font-size:13px}
+.cue-notes textarea{font-size:16px;min-height:108px}
+.cue-status{font-size:11px;margin:4px 0 8px}
+}
+@media print{.cue-mobile-summary-cell{display:none!important}}
 `;document.head.append(cueStyle);
 const cueDialog=el('dialog');cueDialog.id='cueDialog';cueDialog.setAttribute('aria-label','사회자 큐시트 작성');
 const cueHead=el('div',null,'cue-head'),cueHeadText=el('div'),cueTitle=el('h2'),cueOwner=el('p'),cueClose=btn('닫기');cueHeadText.append(cueTitle,cueOwner);cueHead.append(cueHeadText,cueClose);
-const cueEdit=el('div',null,'cue-edit'),cueActions=el('div',null,'cue-actions'),cueSave=btn('저장','primary'),cuePrint=btn('인쇄 / PDF'),cueAdd=btn('+ 순서 추가'),cueRecalc=btn('시간 재계산'),cueHint=el('span','브라우저에만 저장 · 다른 기기와 공유되지 않음','muted');cueActions.append(cueSave,cuePrint,cueAdd,cueRecalc,cueHint);
+const cueEdit=el('div',null,'cue-edit'),cueActions=el('div',null,'cue-actions'),cueSave=btn('저장','primary'),cuePrint=btn('인쇄 / PDF'),cueAdd=btn('순서 추가'),cueRecalc=btn('시간 계산'),cueHint=el('span','브라우저에만 저장 · 다른 기기와 공유되지 않음','muted');cueActions.append(cueSave,cuePrint,cueAdd,cueRecalc,cueHint);
 const cueGrid=el('div',null,'cue-grid'),cueNotes=el('div',null,'cue-notes'),cueAds=el('textarea'),cuePastorNote=el('textarea'),cueMsg=el('p',null,'cue-status'),cuePrintView=el('section',null,'cue-printview');
 cueAds.placeholder='새가족 안내 및 주일 광고를 입력하세요';cuePastorNote.placeholder='담임목사 광고 또는 진행 참고사항';
 for(const [t,field] of [['사회자 광고 멘트',cueAds],['담임목사 안내 / 메모',cuePastorNote]]){const l=el('label',t);l.append(field);cueNotes.append(l)}
-cueMsg.setAttribute('role','status');cueEdit.append(cueActions,cueGrid,cueNotes,cueMsg);cueDialog.append(cueHead,cueEdit,cuePrintView);document.body.append(cueDialog);
+cueMsg.setAttribute('role','status');cueEdit.append(cueActions,cueMsg,cueGrid,cueNotes);cueDialog.append(cueHead,cueEdit,cuePrintView);document.body.append(cueDialog);
 let cueCtx=null,cueWorking=null,cueDirty=false;
 function cueStatus(text,error=false){cueMsg.textContent=text;cueMsg.classList.toggle('error',error)}
 function cueMark(){cueDirty=true;cueStatus('수정 중 · 저장 버튼을 눌러 주세요.')}
 function cueCols(table,edit){const cg=el('colgroup');for(const width of [11,5,12,28,13,10,10,11]){const c=el('col');c.style.width=width+'%';cg.append(c)}if(edit){const c=el('col');c.style.width='4%';cg.append(c)}table.append(cg)}
-function cueRender(){cueGrid.replaceChildren();const table=el('table',null,'cue-table');cueCols(table,true);const th=el('thead'),tr=el('tr');for(const t of [...cueColumns,'삭제'])tr.append(el('th',t));th.append(tr);const tb=el('tbody');cueWorking.rows.forEach((row,i)=>{const r=el('tr');row.forEach((v,j)=>{const td=el('td'),ta=el('textarea');ta.rows=v.split('\n').length>2?3:2;ta.value=v;ta.setAttribute('aria-label',(i+1)+'번째 '+cueColumns[j]);if(j===1)ta.inputMode='numeric';ta.oninput=()=>{cueWorking.rows[i][j]=ta.value;cueMark()};td.append(ta);r.append(td)});const td=el('td'),rm=btn('×','cue-remove');rm.setAttribute('aria-label',(i+1)+'번째 순서 삭제');rm.onclick=()=>{if(cueWorking.rows.length===1)return;cueWorking.rows.splice(i,1);cueMark();cueRender()};td.append(rm);r.append(td);tb.append(r)});table.append(th,tb);cueGrid.append(table);cueAds.value=cueWorking.ads;cuePastorNote.value=cueWorking.pastorNote}
-function cueOpen(date,part){if(!data||!data.social.some(r=>r.date===date&&Number(r.part)===part))return;try{const def=cueDefault(date,part),saved=cueRead(date,part);cueCtx={date,part,assigned:def.assigned};cueWorking=saved||def;cueTitle.textContent=date.slice(0,4)+'년 '+fmt(date)+' '+part+'부 예배 큐시트';cueOwner.textContent='공식 사회자: '+(cuePastor(def.assigned)||'미정');cueRender();cueDirty=false;cueStatus(saved?'저장된 큐시트':date==='2027-01-03'?'첨부 HWP 기준 초안 · 확인 후 저장':'부별 기본 양식 · 주일별 내용을 입력해 주세요.');if(saved&&saved.assigned!==def.assigned)cueStatus('공식 사회자 배정이 변경되었습니다. 작성된 출연자를 확인해 주세요.',true);if(!cueDialog.open)cueDialog.showModal()}catch(e){alert('큐시트를 읽을 수 없습니다. 기존 브라우저 저장 내용을 확인해 주세요.')}}
+let cueExpanded=new Set();
+function cueRender(){
+ cueGrid.replaceChildren();const table=el('table',null,'cue-table');cueCols(table,true);
+ const th=el('thead'),tr=el('tr');for(const t of [...cueColumns,'삭제'])tr.append(el('th',t));th.append(tr);const tb=el('tbody');
+ cueWorking.rows.forEach((row,i)=>{
+  const r=el('tr');if(cueExpanded.has(i))r.classList.add('cue-expanded');
+  const summaryCell=el('td',null,'cue-mobile-summary-cell'),toggle=btn('','cue-step-toggle'),time=el('span',null,'cue-step-time'),clock=el('span'),duration=el('span',null,'cue-step-duration'),main=el('span',null,'cue-step-main'),stepTitle=el('strong',null,'cue-step-title'),preview=el('span',null,'cue-step-preview'),arrow=el('span',null,'cue-step-arrow');
+  time.append(clock,duration);main.append(stepTitle,preview);toggle.append(time,main,arrow);summaryCell.append(toggle);r.append(summaryCell);
+  function refreshSummary(){
+   clock.textContent=row[0]||'시간 미정';duration.textContent=row[1]!==''?row[1]+'분':'';stepTitle.textContent=row[2]||'새 순서';preview.textContent=[row[3],row[4]].filter(Boolean).join(' · ').replace(/\s+/g,' ');preview.hidden=!preview.textContent;
+   arrow.textContent=cueExpanded.has(i)?'⌃':'⌄';toggle.setAttribute('aria-expanded',String(cueExpanded.has(i)));toggle.setAttribute('aria-label',(row[0]||'시간 미정')+' '+(row[2]||'새 순서')+' 수정');
+  }
+  refreshSummary();toggle.onclick=()=>{if(cueExpanded.has(i)){cueExpanded.delete(i);r.classList.remove('cue-expanded')}else{cueExpanded.add(i);r.classList.add('cue-expanded')}refreshSummary()};
+  row.forEach((v,j)=>{const td=el('td'),ta=el('textarea');td.dataset.cueCol=j;td.dataset.label=cueColumns[j];ta.rows=j===3||j===7?Math.max(2,Math.min(5,v.split('\n').length)):v.split('\n').length>2?3:2;ta.value=v;ta.setAttribute('aria-label',(i+1)+'번째 '+cueColumns[j]);if(j===1)ta.inputMode='numeric';ta.oninput=()=>{cueWorking.rows[i][j]=ta.value;refreshSummary();cueMark()};td.append(ta);r.append(td)});
+  const td=el('td',null,'cue-delete-cell'),rm=btn('×','cue-remove');rm.setAttribute('aria-label',(i+1)+'번째 순서 삭제');rm.onclick=()=>{if(cueWorking.rows.length===1)return;cueWorking.rows.splice(i,1);cueExpanded=new Set([...cueExpanded].filter(n=>n!==i).map(n=>n>i?n-1:n));cueMark();cueRender()};td.append(rm);r.append(td);tb.append(r)
+ });table.append(th,tb);cueGrid.append(table);cueAds.value=cueWorking.ads;cuePastorNote.value=cueWorking.pastorNote
+}
+function cueOpen(date,part){if(!data||!data.social.some(r=>r.date===date&&Number(r.part)===part))return;try{const def=cueDefault(date,part),saved=cueRead(date,part);cueCtx={date,part,assigned:def.assigned};cueWorking=saved||def;cueExpanded.clear();cueTitle.textContent=date.slice(0,4)+'년 '+fmt(date)+' '+part+'부 예배 큐시트';cueOwner.textContent='공식 사회자: '+(cuePastor(def.assigned)||'미정');cueRender();cueDirty=false;cueStatus(saved?'저장된 큐시트':date==='2027-01-03'?'첨부 HWP 기준 초안 · 확인 후 저장':'부별 기본 양식 · 주일별 내용을 입력해 주세요.');if(saved&&saved.assigned!==def.assigned)cueStatus('공식 사회자 배정이 변경되었습니다. 작성된 출연자를 확인해 주세요.',true);if(!cueDialog.open)cueDialog.showModal()}catch(e){alert('큐시트를 읽을 수 없습니다. 기존 브라우저 저장 내용을 확인해 주세요.')}}
 cueAds.oninput=()=>{cueWorking.ads=cueAds.value;cueMark()};cuePastorNote.oninput=()=>{cueWorking.pastorNote=cuePastorNote.value;cueMark()};
 cueSave.onclick=()=>{if(!cueCtx)return;try{localStorage.setItem(cueStorageId(cueCtx.date,cueCtx.part),JSON.stringify({...cueWorking,assigned:cueCtx.assigned}));cueDirty=false;cueStatus('저장 완료 · 이 브라우저에서 다시 열 수 있습니다.')}catch(e){cueStatus('저장 실패 · 브라우저 저장 공간을 확인하세요.',true)}};
-cueAdd.onclick=()=>{cueWorking.rows.push(['','','','','','','','']);cueMark();cueRender();cueGrid.querySelector('tbody tr:last-child textarea')?.focus()};
+cueAdd.onclick=()=>{cueWorking.rows.push(['','','','','','','','']);cueExpanded.add(cueWorking.rows.length-1);cueMark();cueRender();cueGrid.querySelector('tbody tr:last-child textarea')?.focus()};
 cueRecalc.onclick=()=>{const m=cueWorking.rows[0]?.[0].match(/^([01]\d|2[0-3]):([0-5]\d)/);if(!m||cueWorking.rows.some(r=>!/^(\d{1,3})$/.test(r[1].trim()))){cueStatus('첫 순서의 시작 시간(HH:MM)과 각 소요 시간을 분 단위 숫자로 입력하세요.',true);return}let mins=+m[1]*60+ +m[2];if(mins+cueWorking.rows.reduce((a,r)=>a+Number(r[1]),0)>=1440){cueStatus('종료 시간이 자정을 넘습니다. 소요 시간을 확인하세요.',true);return}const fmtTime=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');for(const row of cueWorking.rows){const end=mins+Number(row[1]);row[0]=fmtTime(mins)+'-'+fmtTime(end);mins=end}cueMark();cueRender()};
 cueClose.onclick=()=>{if(!cueDirty||confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))cueDialog.close()};cueDialog.addEventListener('cancel',e=>{if(cueDirty&&!confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))e.preventDefault()});
 cuePrint.onclick=()=>{if(!cueCtx)return;cuePrintView.replaceChildren(el('h2',cueTitle.textContent),el('p',cueOwner.textContent));const t=el('table');cueCols(t,false);const th=el('thead'),r=el('tr');for(const c of cueColumns)r.append(el('th',c));th.append(r);const tb=el('tbody');for(const row of cueWorking.rows){const tr=el('tr');for(const v of row)tr.append(el('td',v));tb.append(tr)}t.append(th,tb);cuePrintView.append(t);if(cueWorking.ads)cuePrintView.append(el('h3','사회자 광고'),el('p',cueWorking.ads));if(cueWorking.pastorNote)cuePrintView.append(el('h3','담임목사 안내 / 메모'),el('p',cueWorking.pastorNote));document.body.classList.add('cue-print');window.print()};window.addEventListener('afterprint',()=>document.body.classList.remove('cue-print'));cueDialog.addEventListener('close',()=>{document.body.classList.remove('cue-print');if(!drawer.hidden&&mode==='cue')draw()});
