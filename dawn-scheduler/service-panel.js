@@ -108,7 +108,84 @@ function hide(){drawer.hidden=true;document.body.classList.remove('service-open'
 async function openAnnual(preferred){if(!dialog.open)dialog.showModal();const p=loadData();chooseAnnual(preferred||sel.value||document.getElementById('person')?.value);renderAnnual();window.dispatchEvent(new Event('dawn:request-schedule'));await p;chooseAnnual(preferred||annualSel.value);renderAnnual();annualSel.focus()}
 function acceptDawn(event){if(event.detail?.year!==2027||!event.detail.rows)return;dawnRows=event.detail.rows;if(dialog.open){const current=annualSel.value;chooseAnnual(current);renderAnnual()}}
 window.addEventListener('dawn:schedule',acceptDawn);window.dispatchEvent(new Event('dawn:request-schedule'));
-annualSel.onchange=()=>{write(key,annualSel.value);if([...sel.options].some(o=>same(o.value,annualSel.value)))sel.value=[...sel.options].find(o=>same(o.value,annualSel.value)).value;renderAnnual();if(!drawer.hidden)draw()};annualClose.onclick=()=>dialog.close();print.onclick=()=>{if(!annualSel.value)return;document.body.classList.add('annual-print');window.print()};window.addEventListener('afterprint',()=>document.body.classList.remove('annual-print'));dialog.addEventListener('close',()=>document.body.classList.remove('annual-print'));
+
+/* The annual sheet is rendered as one landscape page, independent of modal size
+   and browser pagination. A4 and A3 use the same aspect ratio, no clipped rows. */
+let annualPreviewUrl=null,annualPreviewJpeg='',annualPreviewSmall=false;
+const annualPreview=el('section',null,'an-print-preview');annualPreview.hidden=true;
+const annualPreviewToolbar=el('div',null,'an-preview-tools'),annualBack=btn('일정으로 돌아가기'),annualPaper=el('select'),annualPaperLabel=el('label','용지'),annualNative=btn('인쇄'),annualPdfBtn=btn('PDF 저장 / 공유','primary'),annualPreviewMsg=el('p',null,'an-preview-message'),annualPreviewImage=el('img');
+annualPaper.setAttribute('aria-label','인쇄 용지');annualPaper.add(new Option('A4 가로','A4'));annualPaper.add(new Option('A3 가로','A3'));annualPaperLabel.append(annualPaper);annualPreviewToolbar.append(annualBack,annualPaperLabel,annualNative,annualPdfBtn);annualPreviewImage.alt='1월부터 12월까지 31일씩 배치한 한 장짜리 연간 일정표';annualPreview.append(annualPreviewToolbar,annualPreviewMsg,annualPreviewImage);dialog.append(annualPreview);
+function annualPrintSnapshot(){
+ const table=annualBody.querySelector('.an-table');if(!table)throw Error('일정표 없음');
+ return Array.from(table.tBodies[0].rows,row=>Array.from(row.cells,cell=>{
+  const day=cell.querySelector('.an-date-add'),style=getComputedStyle(cell),dateStyle=day?getComputedStyle(day):null;
+  return {date:day?.textContent||'',background:style.backgroundColor==='rgba(0, 0, 0, 0)'?'#fff':style.backgroundColor,dateColor:cell.classList.contains('an-sunday')?'#a33339':cell.classList.contains('an-saturday')?'#3a638c':'#53646a',
+  events:Array.from(cell.querySelectorAll('.an-event'),ev=>{const st=getComputedStyle(ev);return{title:ev.querySelector('strong')?.textContent||'',detail:detailToggle.checked?(ev.querySelector('.an-detail')?.textContent||''):'',background:st.backgroundColor,color:st.color}})};
+ }));
+}
+function annualSheetCanvas(title,grid){
+ // 3508 × 2480 is A4 at 300 dpi or A3 at 212 dpi, within mobile canvas limits.
+ const W=3508,H=2480,M=77,top=143,headerH=57,cw=(W-2*M)/12,available=H-M-top-headerH;
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d');if(!ctx)throw Error('인쇄 화면 생성 실패');
+ const font=(n,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+n+'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", sans-serif'};
+ function wrap(value,width){const lines=[];for(const para of String(value??'').split('\n')){let current='';for(const c of Array.from(para)){if(current&&ctx.measureText(current+c).width>width){lines.push(current);current=c}else current+=c}if(current||!lines.length)lines.push(current)}return lines}
+ function measure(n){
+  const pad=Math.max(1.4,n*.17),gap=Math.max(1,n*.13),dateW=Math.max(48,n*2.45),eventW=cw-dateW-pad*3,lh=n*1.18,detailN=n*.88,dlh=detailN*1.16;
+  const rows=grid.map(row=>row.map(cell=>({cell,events:cell.events.map(e=>{font(n,true);const a=wrap(e.title,eventW-pad*2);font(detailN);const b=e.detail?wrap(e.detail,eventW-pad*2):[];return{...e,a,b,h:a.length*lh+b.length*dlh+pad*2}})})));
+  const heights=rows.map(row=>Math.max(n*1.7, ...row.map(c=>c.events.reduce((sum,e)=>sum+e.h+gap,0)+pad*2)));
+  return {rows,heights,pad,gap,dateW,eventW,lh,detailN,dlh,total:heights.reduce((a,b)=>a+b,0),n};
+ }
+ let layout;for(let n=30;n>=1;n-=.5){layout=measure(n);if(layout.total<=available)break}
+ const {rows,heights,pad,gap,dateW,eventW,lh,detailN,dlh,total,n}=layout;
+ // If exceptional volumes cannot fit even at 1 px, fit the entire layout vertically.
+ const verticalScale=Math.min(1,available/total),extra=Math.max(0,available-total)/31;
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#183b43';font(52,true);const titleSize=ctx.measureText(title).width;if(titleSize>W-2*M)font(52*(W-2*M)/titleSize,true);ctx.fillText(title,M,104);
+ for(let m=0;m<12;m++){const x=M+m*cw;ctx.fillStyle='#25484b';ctx.fillRect(x,top,cw,headerH);ctx.strokeStyle='#698180';ctx.lineWidth=1.5;ctx.strokeRect(x+.5,top+.5,cw,headerH);ctx.fillStyle='#fff';font(31,true);ctx.textAlign='center';ctx.fillText((m+1)+'월',x+cw/2,top+39);ctx.textAlign='left'}
+ ctx.save();ctx.translate(0,top+headerH);ctx.scale(1,verticalScale);
+ let y=0;
+ rows.forEach((row,i)=>{const h=heights[i]+extra;row.forEach(({cell,events},m)=>{
+  const x=M+m*cw;ctx.fillStyle=cell.background||'#fff';ctx.fillRect(x,y,cw,h);ctx.strokeStyle='#c4d0cf';ctx.lineWidth=1.35;ctx.strokeRect(x+.5,y+.5,cw,h);
+  if(!cell.date)return;
+  font(Math.min(26,n),true);ctx.fillStyle=cell.dateColor;ctx.fillText(cell.date,x+pad,y+pad+Math.min(26,n));
+  let ey=y+pad;for(const event of events){const ex=x+dateW+pad;
+   ctx.fillStyle=event.background==='rgba(0, 0, 0, 0)'?'#e6efed':event.background;ctx.fillRect(ex,ey,eventW,event.h);ctx.fillStyle=event.color||'#182638';font(n,true);let baseline=ey+pad+n;for(const line of event.a){ctx.fillText(line,ex+pad,baseline);baseline+=lh}
+   font(detailN);baseline=ey+pad+event.a.length*lh+detailN;for(const line of event.b){ctx.fillText(line,ex+pad,baseline);baseline+=dlh}
+   ey+=event.h+gap;
+  }
+ });y+=h});
+ ctx.restore();return{canvas,small:n<19||verticalScale<.99};
+}
+function annualSheetPdf(jpeg,paper){
+ const [w,h]=paper==='A3'?[1190.55,841.89]:[841.89,595.28];
+ const chunks=[],offset=[0];let length=0;
+ const add=v=>{const a=typeof v==='string'?new TextEncoder().encode(v):v;chunks.push(a);length+=a.length};
+ const object=(id,body)=>{offset[id]=length;add(id+' 0 obj\n'+body+'\nendobj\n')};
+ add('%PDF-1.4\n');object(1,'<< /Type /Catalog /Pages 2 0 R >>');object(2,'<< /Type /Pages /Count 1 /Kids [3 0 R] >>');
+ object(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+ const bytes=Uint8Array.from(atob(jpeg.split(',')[1]),c=>c.charCodeAt(0));offset[4]=length;add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width 3508 /Height 2480 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');add(bytes);add('\nendstream\nendobj\n');
+ const stream='q '+w+' 0 0 '+h+' 0 0 cm /Im0 Do Q\n';object(5,'<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');
+ const xref=length;add('xref\n0 6\n0000000000 65535 f \n');for(let i=1;i<=5;i++)add(String(offset[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');return new Blob(chunks,{type:'application/pdf'});
+}
+function annualClearPdf(){if(annualPreviewUrl){URL.revokeObjectURL(annualPreviewUrl);annualPreviewUrl=null}annualPreviewToolbar.querySelector('a')?.remove()}
+function annualPreviewClose(){annualPreview.hidden=true;dialog.classList.remove('an-preview-open');document.body.classList.remove('annual-print','annual-paper-a4','annual-paper-a3');annualPreviewJpeg='';annualPreviewImage.removeAttribute('src');annualClearPdf()}
+function annualSetPreviewMessage(){annualPreviewMsg.textContent=annualPaper.value+' 가로 · 1장'+(annualPreviewSmall?' · 일정이 많아 글자가 작습니다. A3 또는 설교 제목·본문 표시 해제를 추천합니다.':' · 인쇄 화면에서 용지에 맞춤을 선택하세요.')}
+annualBack.onclick=annualPreviewClose;
+annualPaper.onchange=()=>{annualClearPdf();annualSetPreviewMessage()};
+annualNative.onclick=()=>{
+ const paper=annualPaper.value==='A3'?'A3':'A4',maxH=paper==='A3'?'286mm':'199mm';
+ try{const win=window.open('','_blank');if(win){const doc=win.document;doc.open();doc.write('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>연간 일정표 인쇄</title><style>@page{size:'+paper+' landscape;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#edf1f1;font:14px system-ui,sans-serif;text-align:center}button{margin:10px;padding:10px 16px}img{display:block;width:100%;height:auto;max-width:1500px;margin:auto;object-fit:contain} @media print{html,body{margin:0!important;padding:0!important;background:#fff!important}button{display:none!important}img{width:auto;max-width:100%;height:auto;max-height:'+maxH+';margin:0 auto;break-inside:avoid;page-break-inside:avoid}}</style><button type="button" onclick="window.print()">인쇄 / PDF</button></html>');doc.close();const pic=doc.createElement('img');pic.alt='한 장짜리 연간 일정표';pic.onload=()=>{try{win.focus();win.print()}catch{}};doc.body.append(pic);pic.src=annualPreviewJpeg;win.opener=null;return}}
+ catch(e){console.warn(e)}document.body.classList.add('annual-print','annual-paper-'+paper.toLowerCase());window.print();
+};
+annualPdfBtn.onclick=()=>{
+ try{const paper=annualPaper.value==='A3'?'A3':'A4',blob=annualSheetPdf(annualPreviewJpeg,paper),fileName='2027-'+annualSel.value+'-연간일정표-'+paper+'.pdf';annualClearPdf();annualPreviewUrl=URL.createObjectURL(blob);const link=el('a','PDF 열기 / 다운로드');link.href=annualPreviewUrl;link.download=fileName;link.target='_blank';link.rel='noopener';annualPreviewToolbar.append(link);const file=new File([blob],fileName,{type:'application/pdf'});if(navigator.canShare?.({files:[file]}))navigator.share({files:[file],title:annualH.textContent}).catch(()=>{});else link.click();annualPreviewMsg.textContent=paper+' 가로 · 1장 PDF가 준비되었습니다.'}
+ catch(e){annualPreviewMsg.textContent='PDF 생성에 실패했습니다. 인쇄 버튼을 이용하거나 다시 시도하세요.';console.warn(e)}
+};
+function annualPreviewOpen(){if(!annualSel.value||!annualBody.querySelector('.an-table'))return;
+ try{const result=annualSheetCanvas(annualH.textContent,annualPrintSnapshot());annualPreviewJpeg=result.canvas.toDataURL('image/jpeg',.95);annualPreviewSmall=result.small;annualPreviewImage.src=annualPreviewJpeg;result.canvas.width=1;result.canvas.height=1;annualSetPreviewMessage();annualPreview.hidden=false;dialog.classList.add('an-preview-open');annualPreviewToolbar.scrollIntoView({block:'nearest'});annualPaper.focus()}
+ catch(e){alert('인쇄 미리보기를 생성하지 못했습니다. 다시 시도해 주세요.');console.warn(e)}
+}
+
+annualSel.onchange=()=>{write(key,annualSel.value);if([...sel.options].some(o=>same(o.value,annualSel.value)))sel.value=[...sel.options].find(o=>same(o.value,annualSel.value)).value;renderAnnual();if(!drawer.hidden)draw()};annualClose.onclick=()=>dialog.close();print.onclick=annualPreviewOpen;window.addEventListener('afterprint',()=>document.body.classList.remove('annual-print','annual-paper-a4','annual-paper-a3'));dialog.addEventListener('close',annualPreviewClose);
 tab.onclick=()=>{mode='all';show()};close.onclick=hide;annualOpen.onclick=()=>openAnnual(sel.value);sel.onchange=()=>{write(key,sel.value);draw()};for(const [k,b] of navButtons)b.onclick=()=>{mode=k;draw()};
 document.getElementById('person')?.addEventListener('change',e=>{if(!data)return;const name=e.target.value,match=[...sel.options].find(o=>same(o.value,name));if(match){sel.value=match.value;write(key,match.value);if(!drawer.hidden)draw()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!drawer.hidden&&!dialog.open)hide()});
