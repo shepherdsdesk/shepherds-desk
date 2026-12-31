@@ -19,7 +19,7 @@ const tab=btn('예배 일정');tab.id='serviceTab';tab.setAttribute('aria-contro
 const drawer=el('aside');drawer.id='serviceDrawer';drawer.hidden=true;drawer.setAttribute('aria-label','예배 및 기도 배정 일정');
 const head=el('div',null,'sv-head'),title=el('div'),revision=el('p','공식 일정표 확인 중'),close=btn('닫기');title.append(el('h2','예배 일정'),revision);head.append(title,close);
 const ctl=el('div',null,'sv-controls'),label=el('label','목회자 선택'),sel=el('select');sel.id='servicePerson';label.htmlFor=sel.id;ctl.append(label,sel);
-const nav=el('div',null,'sv-nav');nav.setAttribute('aria-label','일정 종류');const modes=[['all','전체'],['wednesday','수요예배'],['staff','직원예배'],['social','주일 사회'],['prayer','회의 기도'],['sunday','주일 설교'],['friday','금요 설교'],['fridayCare','금요 돌봄'],['image','공식 일정표']];
+const nav=el('div',null,'sv-nav');nav.setAttribute('aria-label','일정 종류');const modes=[['all','전체'],['wednesday','수요예배'],['staff','직원예배'],['social','주일 사회'],['cue','사회자 큐시트'],['prayer','회의 기도'],['sunday','주일 설교'],['friday','금요 설교'],['fridayCare','금요 돌봄'],['image','공식 일정표']];
 const navButtons=new Map(modes.map(([k,t])=>{const b=btn(t);b.dataset.serviceMode=k;nav.append(b);return[k,b]}));ctl.append(nav);
 const annualOpen=btn('내 연간 일정표 보기','sv-annual-open');ctl.append(annualOpen);
 const summary=el('div',null,'sv-summary');summary.setAttribute('aria-live','polite');ctl.append(summary);
@@ -80,6 +80,7 @@ function draw(){
  for(const [k,b] of navButtons)b.setAttribute('aria-pressed',String(mode===k));
  label.hidden=sel.hidden=mode==='image';body.replaceChildren();summary.textContent='';
  if(!data){body.append(el('p',loading?'일정표를 불러오는 중입니다.':'일정표를 불러오지 못했습니다. 다시 열어 주세요.','sv-empty'));return}
+ if(mode==='cue'){drawCuePicker();return}
  if(mode==='image'){
   summary.textContent='공식 배정표 · '+data.revision+' 기준';
   const url=new URL(data.image,document.baseURI).href,a=el('a','사회·설교 공식 일정표 원본 보기','sv-image-link');a.href=url;a.target='_blank';a.rel='noopener';const img=el('img');img.src=url;img.alt='2027년 전임목회자 사회·설교 전체 일정표';const link=el('a',null,'sv-image');link.href=url;link.target='_blank';link.rel='noopener';link.append(img);body.append(a,link);
@@ -88,7 +89,7 @@ function draw(){
  const name=sel.value,all=officialRows().filter(r=>!name||same(r.name,name)),rows=all.filter(r=>mode==='all'||r.kind===mode);const personal=rows.filter(r=>r.name).length;
  summary.textContent=(name?name+' 목사님 · ':'')+(mode==='all'?'총 '+personal+'건':(types[mode]||'')+' '+personal+'건');
  if(!rows.length){body.append(el('p','해당 배정 일정이 없습니다.','sv-empty'));return}
- let month='';for(const r of rows){const m=r.date.slice(0,7);if(m!==month){month=m;body.append(el('h3',Number(m.slice(-2))+'월','sv-month'))}const item=el('div',null,'sv-row'),date=el('strong',fmt(r.date)),details=el('div',null,'sv-details'),type=el('span',textShort(r),'sv-kind an-'+r.kind);details.append(type,el('span',r.event||r.name+(name?'':' 목사님'),'sv-name'));if(r.note)details.append(el('span',r.note,'sv-warning'));item.append(date,details);body.append(item)}
+ let month='';for(const r of rows){const m=r.date.slice(0,7);if(m!==month){month=m;body.append(el('h3',Number(m.slice(-2))+'월','sv-month'))}const item=el('div',null,'sv-row'),date=el('strong',fmt(r.date)),details=el('div',null,'sv-details'),type=el('span',textShort(r),'sv-kind an-'+r.kind);details.append(type,el('span',r.event||r.name+(name?'':' 목사님'),'sv-name'));if(r.note)details.append(el('span',r.note,'sv-warning'));item.append(date,details);if(r.kind==='social'){const a=el('div',null,'sv-cue-row'),b=btn('큐시트 작성');b.onclick=()=>cueOpen(r.date,Number(r.part));a.append(b);item.append(a)}body.append(item)}
 }
 function renderAnnual(){
  const name=annualSel.value;annualH.textContent='2027년 '+(name?name+' 목사님 ':'개인 ')+'연간 일정표';annualBody.replaceChildren();annualStats.replaceChildren();
@@ -111,4 +112,108 @@ annualSel.onchange=()=>{write(key,annualSel.value);if([...sel.options].some(o=>s
 tab.onclick=show;close.onclick=hide;annualOpen.onclick=()=>openAnnual(sel.value);sel.onchange=()=>{write(key,sel.value);draw()};for(const [k,b] of navButtons)b.onclick=()=>{mode=k;draw()};
 document.getElementById('person')?.addEventListener('change',e=>{if(!data)return;const name=e.target.value,match=[...sel.options].find(o=>same(o.value,name));if(match){sel.value=match.value;write(key,match.value);if(!drawer.hidden)draw()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!drawer.hidden&&!dialog.open)hide()});
+
+/* 주일 사회자 큐시트: 공식 사회자 배정과 HWP의 부별 진행 순서를 연결합니다.
+   작성 내용은 날짜/부별 브라우저 저장소에 독립적으로 보관합니다. */
+const cueKey='dawn-social-cue-v1';
+const cueColumns=['시간','소요','순서','내용 / 사회자 멘트','출연자','음향','영상','비고'];
+const cueRows={
+1:[
+['07:50-07:59','9','묵상기도','묵상을 위한 조용한 찬양','','오르간','주요광고',''],
+['07:59-07:59','0','차임벨','사회자 59분 등단 후 차임벨로 시작 알림','{사회자}','차임벨','',''],
+['07:59-08:00','1','예배부름 (일어서서)','사도신경으로 우리의 신앙을 고백합니다','{사회자}','핸드MIC','','일어서서'],
+['08:00-08:01','1','신앙고백 (일어서서)','사도신경','{사회자}','','자막',''],
+['08:01-08:04','3','영광송 (일어서서)','[찬양 후] 자리에 앉으시겠습니다','{사회자}\n{찬양인도}','ORCHESTRA','','마무리하며 박수 / 착석'],
+['08:04-08:07','3','기도','대표기도','','핸드MIC','Long Shot','기도문 작성'],
+['08:07-08:08','1','기도송','','','ORCHESTRA','',''],
+['08:08-08:12','4','광고','1) 새가족 환영 및 안내 광고\n2) 아래 광고내용 참고','{사회자}\n{설교자}','핸드MIC','','광고 후 사회자 퇴단'],
+['08:12-08:16','4','헌신','','1부 찬양대','','찬양 가사',''],
+['08:16-08:18','2','기도','봉헌기도','{설교자}','핀MIC','','ORCHESTRA 퇴단'],
+['08:18-08:19','1','성경봉독','','{설교자}','핀MIC','본문',''],
+['08:19-08:54','35','설교','','{설교자}','핀MIC','',''],
+['08:54-08:58','4','찬송 (일어서서)','','{설교자}','핸드MIC','',''],
+['08:58-08:59','1','축도 (일어서서)','','{설교자}','핸드MIC','','']
+],
+2:[
+['09:20-09:29','9','영상','파노라마 주요광고','','기도BGM','광고',''],
+['09:29-09:30','1','영상','오프닝 영상','','','','오프닝 영상 전 입장'],
+['09:30-09:31','1','예배부름','','{사회자}','','','마무리하며 일어섬'],
+['09:31-09:32','1','신앙고백 (일어서서)','사도신경','{사회자}','핸드MIC','','사도신경 후 하단'],
+['09:32-09:35','3','영광송 (일어서서)','','{찬양인도}\n할렐루야워십','ORCHESTRA','',''],
+['09:35-09:45','10','찬양','','{찬양인도}\n할렐루야워십','할렐루야워십','','찬양 마무리하며 담임목사·사회자·대표기도자 등단'],
+['09:45-09:48','3','기도','대표기도','','핸드MIC','Long Shot','기도문 작성'],
+['09:48-09:49','1','기도송','','','ORCHESTRA','',''],
+['09:49-09:53','4','광고','1) 새가족 환영 및 안내 광고\n2) 아래 광고내용 참고','{사회자}\n{설교자}','핸드MIC','',''],
+['09:53-09:57','4','헌신','','2부 찬양대','','찬양 가사',''],
+['09:57-09:59','2','기도','봉헌기도','{설교자}','핀MIC','','ORCHESTRA 퇴단'],
+['09:59-10:00','1','성경봉독','','{설교자}','핀MIC','본문',''],
+['10:00-10:35','35','설교','','{설교자}','핀MIC','',''],
+['10:35-10:38','3','찬송 (일어서서)','','{설교자}','핸드MIC','',''],
+['10:38-10:39','1','축도 (일어서서)','','{설교자}','핸드MIC','','']
+],
+3:[
+['11:20-11:29','9','영상','파노라마 주요광고','','기도BGM','광고',''],
+['11:29-11:30','1','영상','오프닝 영상','','','','오프닝 영상 전 입장'],
+['11:30-11:31','1','예배부름','','{찬양인도}','','',''],
+['11:31-11:32','1','신앙고백 (일어서서)','사도신경','{찬양인도}','핸드MIC','',''],
+['11:32-11:35','3','영광송 (일어서서)','','{찬양인도}\n할렐루야워십','','',''],
+['11:35-11:45','10','찬양','','{찬양인도}\n할렐루야워십','할렐루야워십','찬양 가사','찬양 후 담임목사·사회자 등단'],
+['11:45-11:47','2','맺음기도','','{사회자}','핸드MIC','',''],
+['11:47-11:51','4','광고','1) 새가족 환영 및 안내 광고\n2) 아래 광고내용 참고','{사회자}\n{설교자}','','',''],
+['11:51-11:55','4','헌신','','','','',''],
+['11:55-11:57','2','기도','봉헌기도','{설교자}','핀MIC','',''],
+['11:57-11:58','1','성경봉독','','{설교자}','핀MIC','본문',''],
+['11:58-12:33','35','설교','','{설교자}','핀MIC','',''],
+['12:33-12:37','4','찬송 (일어서서)','','{설교자}','핸드MIC','',''],
+['12:37-12:38','1','축도 (일어서서)','','{설교자}','핸드MIC','','']
+]};
+const cueSampleAds='등록을 원하시는 분은 새가족실을 방문하셔서 교회에 대한 안내를 받으실수 있습니다.\n\n1. 오늘은 이삭줍기헌금이 있는 날입니다. 이삭줍기헌금은 매월 첫 번째 주일마다 천 원을 헌금하여 어려운 지체들을 돕는 운동입니다. 본당 3,4층, 외국어예배와 뉴젠의 각 부서, 사랑부에 비치된 헌금함에 동참해 주시기 바랍니다.\n2. 할렐루야신문 1월호가 발간되었습니다. 오늘 예배 후에 3층 안내데스크 또는 1층 안내실에서 가져가실 수 있습니다.\n3. 2027년 신년특별 새벽기도회가 “예수님의 권세, 내 삶의 증거”라는 주제로 1.11(월)-1.15(금) 오전 4시 50분에 본당에서 있습니다. 주보 5면의 일자별 내용을 참고하시어 많은 참여를 바랍니다.\n4. 2027년 새생명반 19기 및 새소명반 17기 훈련생을 모집합니다. 1.10(주일)-1.24(주일) 오후 2시까지 신청을 받습니다. 신청을 원하시는 분은 본당 앞 데스크에서 신청서 작성 후 제출해주시면 감사하겠습니다. 훈련을 원하시는 분은 주보 4면을 참고하시기 바랍니다.';
+function cuePastor(n){return n?n+' 목사':''}
+function cueDefault(date,part){
+ const assigned=data.social.find(r=>r.date===date&&Number(r.part)===part)?.name||'';
+ const sermon=data.sunday.find(r=>r.date===date)?.name||'';
+ const sample=date==='2027-01-03';
+ const rows=cueRows[part].map(row=>row.map(v=>v.replaceAll('{사회자}',cuePastor(assigned)).replaceAll('{설교자}',cuePastor(sermon)).replaceAll('{찬양인도}',sample?'김상영 목사':'찬양 인도자')));
+ if(sample){for(const row of rows){if(row[2]==='기도'&&row[3]==='대표기도')row[4]=part===1?'한동업 장로':'강유성 장로';if(row[2]==='찬양')row[3]='1. 슬픈 마음 있는 사람 G\n2. 주님 한 분만으로 G\n3. 모든 이름 위에 뛰어난 이름 C';if(row[2]==='헌신'){row[3]=['','어디에 거할지라도','담대하라','주의 은혜라'][part];if(part===3)row[4]='손민국 (테너 솔리스트)\n임에스더 (오르간 반주자)'}if(row[2]==='성경봉독')row[3]='요 4:13-14';if(row[2]==='설교')row[3]='오직 예수';if(row[2].startsWith('찬송'))row[3]='주 예수보다 더 귀한 것은 없네'}}
+ return {rows,ads:sample?cueSampleAds:'',pastorNote:sample?'새해 인사':'',assigned};
+}
+function cueStorageId(date,part){return cueKey+'|'+date+'|'+part}
+function cueRead(date,part){const raw=localStorage.getItem(cueStorageId(date,part));if(!raw)return null;const r=JSON.parse(raw);if(!Array.isArray(r.rows)||!r.rows.every(x=>Array.isArray(x)&&x.length===8&&x.every(v=>typeof v==='string'))||typeof r.ads!=='string'||typeof r.pastorNote!=='string')throw Error('큐시트 저장 형식 오류');return r}
+const cueStyle=el('style');cueStyle.textContent=String.raw`
+#socialCueOpen{color:#176b64;border-color:#176b64;background:#fff}
+.sv-cue-row{grid-column:1/-1;display:flex;justify-content:flex-end}.sv-cue-row button{font-size:12px;color:#176b64;padding:6px 10px;border-color:#c2dbd4}
+.sv-cue-picker{display:grid;gap:12px;background:white;border:1px solid #dbe5e7;border-radius:10px;padding:15px}.sv-cue-picker label{font-weight:650;font-size:13px;display:grid;gap:5px}.sv-cue-picker .sv-cue-parts{display:grid;gap:7px}.sv-cue-parts button{text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px}.sv-cue-parts button small{color:#52646d;font-weight:500}
+#cueDialog{width:min(96vw,1450px);max-width:none;max-height:94dvh;padding:0;border:1px solid #d2dfde;border-radius:14px;color:#182638;background:#f5f8f7;overflow:auto;box-shadow:0 20px 70px #14292d44}
+#cueDialog::backdrop{background:#142d3685}.cue-head{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#183b43;color:white;padding:15px 20px;position:sticky;top:0;z-index:2}.cue-head h2{margin:0;font-size:21px}.cue-head p{margin:3px 0 0;color:#c5dcda;font-size:13px}.cue-head button{padding:8px 12px}.cue-edit{padding:14px 18px}.cue-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}.cue-actions .muted{margin-left:auto}.cue-grid{overflow:auto;border:1px solid #cddbd9;background:white}.cue-table{width:100%;min-width:1040px;border-collapse:collapse;table-layout:fixed}.cue-table th{background:#e5efed;color:#183b43;font-size:12px;padding:8px 4px;border:1px solid #cedad8}.cue-table td{padding:4px;border:1px solid #dae4e2;vertical-align:top}.cue-table td textarea{display:block;width:100%;min-height:45px;resize:vertical;border:1px solid #d4dfdd;border-radius:4px;padding:6px;font:13px/1.4 system-ui;color:inherit;background:white}.cue-table td textarea:focus{outline:2px solid #87beb4}.cue-table .cue-remove{font-size:13px;padding:6px;color:#9d3232;width:100%}.cue-notes{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:14px}.cue-notes label{display:grid;gap:6px;font-weight:650}.cue-notes textarea{width:100%;min-height:130px;padding:10px;border:1px solid #ccd9d7;border-radius:8px;resize:vertical;font:14px/1.6 system-ui}.cue-status{min-height:20px;color:#176b64;margin:8px 0;font-size:13px}.cue-status.error{color:#9d3232}.cue-printview{display:none}
+@media(max-width:700px){#cueDialog{width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.cue-head{padding:12px}.cue-head h2{font-size:17px}.cue-edit{padding:10px}.cue-notes{grid-template-columns:1fr}.cue-table td textarea{font-size:16px}.cue-actions .muted{margin-left:0;flex-basis:100%}}
+@page cueSheet{size:A4 landscape;margin:8mm}
+@media print{body.cue-print>*:not(#cueDialog){display:none!important}body.cue-print #cueDialog{page:cueSheet;position:static!important;display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;background:white!important}body.cue-print #cueDialog::backdrop{display:none}body.cue-print #cueDialog .cue-edit,body.cue-print #cueDialog .cue-head{display:none!important}.cue-printview{display:block!important;color:#111;font-size:9pt}.cue-printview h2{text-align:center;font-size:15pt;margin:0 0 3mm}.cue-printview p{margin:2mm 0;white-space:pre-wrap}.cue-printview table{width:100%;border-collapse:collapse;table-layout:fixed}.cue-printview th,.cue-printview td{border:1px solid #999;padding:1.3mm;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}.cue-printview th{background:#e8eeed!important}.cue-printview tr{break-inside:avoid}.cue-printview h3{font-size:10pt;margin:3mm 0 1mm}.cue-printview thead{display:table-header-group}}
+`;document.head.append(cueStyle);
+const cueDialog=el('dialog');cueDialog.id='cueDialog';cueDialog.setAttribute('aria-label','사회자 큐시트 작성');
+const cueHead=el('div',null,'cue-head'),cueHeadText=el('div'),cueTitle=el('h2'),cueOwner=el('p'),cueClose=btn('닫기');cueHeadText.append(cueTitle,cueOwner);cueHead.append(cueHeadText,cueClose);
+const cueEdit=el('div',null,'cue-edit'),cueActions=el('div',null,'cue-actions'),cueSave=btn('저장','primary'),cuePrint=btn('인쇄 / PDF'),cueAdd=btn('+ 순서 추가'),cueRecalc=btn('시간 재계산'),cueHint=el('span','브라우저에만 저장 · 다른 기기와 공유되지 않음','muted');cueActions.append(cueSave,cuePrint,cueAdd,cueRecalc,cueHint);
+const cueGrid=el('div',null,'cue-grid'),cueNotes=el('div',null,'cue-notes'),cueAds=el('textarea'),cuePastorNote=el('textarea'),cueMsg=el('p',null,'cue-status'),cuePrintView=el('section',null,'cue-printview');
+cueAds.placeholder='새가족 안내 및 주일 광고를 입력하세요';cuePastorNote.placeholder='담임목사 광고 또는 진행 참고사항';
+for(const [t,field] of [['사회자 광고 멘트',cueAds],['담임목사 안내 / 메모',cuePastorNote]]){const l=el('label',t);l.append(field);cueNotes.append(l)}
+cueMsg.setAttribute('role','status');cueEdit.append(cueActions,cueGrid,cueNotes,cueMsg);cueDialog.append(cueHead,cueEdit,cuePrintView);document.body.append(cueDialog);
+let cueCtx=null,cueWorking=null,cueDirty=false;
+function cueStatus(text,error=false){cueMsg.textContent=text;cueMsg.classList.toggle('error',error)}
+function cueMark(){cueDirty=true;cueStatus('수정 중 · 저장 버튼을 눌러 주세요.')}
+function cueCols(table,edit){const cg=el('colgroup');for(const width of [11,5,12,28,13,10,10,11]){const c=el('col');c.style.width=width+'%';cg.append(c)}if(edit){const c=el('col');c.style.width='4%';cg.append(c)}table.append(cg)}
+function cueRender(){cueGrid.replaceChildren();const table=el('table',null,'cue-table');cueCols(table,true);const th=el('thead'),tr=el('tr');for(const t of [...cueColumns,'삭제'])tr.append(el('th',t));th.append(tr);const tb=el('tbody');cueWorking.rows.forEach((row,i)=>{const r=el('tr');row.forEach((v,j)=>{const td=el('td'),ta=el('textarea');ta.rows=v.split('\n').length>2?3:2;ta.value=v;ta.setAttribute('aria-label',(i+1)+'번째 '+cueColumns[j]);if(j===1)ta.inputMode='numeric';ta.oninput=()=>{cueWorking.rows[i][j]=ta.value;cueMark()};td.append(ta);r.append(td)});const td=el('td'),rm=btn('×','cue-remove');rm.setAttribute('aria-label',(i+1)+'번째 순서 삭제');rm.onclick=()=>{if(cueWorking.rows.length===1)return;cueWorking.rows.splice(i,1);cueMark();cueRender()};td.append(rm);r.append(td);tb.append(r)});table.append(th,tb);cueGrid.append(table);cueAds.value=cueWorking.ads;cuePastorNote.value=cueWorking.pastorNote}
+function cueOpen(date,part){if(!data||!data.social.some(r=>r.date===date&&Number(r.part)===part))return;try{const def=cueDefault(date,part),saved=cueRead(date,part);cueCtx={date,part,assigned:def.assigned};cueWorking=saved||def;cueTitle.textContent=date.slice(0,4)+'년 '+fmt(date)+' '+part+'부 예배 큐시트';cueOwner.textContent='공식 사회자: '+(cuePastor(def.assigned)||'미정');cueRender();cueDirty=false;cueStatus(saved?'저장된 큐시트':date==='2027-01-03'?'첨부 HWP 기준 초안 · 확인 후 저장':'부별 기본 양식 · 주일별 내용을 입력해 주세요.');if(saved&&saved.assigned!==def.assigned)cueStatus('공식 사회자 배정이 변경되었습니다. 작성된 출연자를 확인해 주세요.',true);if(!cueDialog.open)cueDialog.showModal()}catch(e){alert('큐시트를 읽을 수 없습니다. 기존 브라우저 저장 내용을 확인해 주세요.')}}
+cueAds.oninput=()=>{cueWorking.ads=cueAds.value;cueMark()};cuePastorNote.oninput=()=>{cueWorking.pastorNote=cuePastorNote.value;cueMark()};
+cueSave.onclick=()=>{if(!cueCtx)return;try{localStorage.setItem(cueStorageId(cueCtx.date,cueCtx.part),JSON.stringify({...cueWorking,assigned:cueCtx.assigned}));cueDirty=false;cueStatus('저장 완료 · 이 브라우저에서 다시 열 수 있습니다.')}catch(e){cueStatus('저장 실패 · 브라우저 저장 공간을 확인하세요.',true)}};
+cueAdd.onclick=()=>{cueWorking.rows.push(['','','','','','','','']);cueMark();cueRender();cueGrid.querySelector('tbody tr:last-child textarea')?.focus()};
+cueRecalc.onclick=()=>{const m=cueWorking.rows[0]?.[0].match(/^([01]\d|2[0-3]):([0-5]\d)/);if(!m||cueWorking.rows.some(r=>!/^(\d{1,3})$/.test(r[1].trim()))){cueStatus('첫 순서의 시작 시간(HH:MM)과 각 소요 시간을 분 단위 숫자로 입력하세요.',true);return}let mins=+m[1]*60+ +m[2];if(mins+cueWorking.rows.reduce((a,r)=>a+Number(r[1]),0)>=1440){cueStatus('종료 시간이 자정을 넘습니다. 소요 시간을 확인하세요.',true);return}const fmtTime=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');for(const row of cueWorking.rows){const end=mins+Number(row[1]);row[0]=fmtTime(mins)+'-'+fmtTime(end);mins=end}cueMark();cueRender()};
+cueClose.onclick=()=>{if(!cueDirty||confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))cueDialog.close()};cueDialog.addEventListener('cancel',e=>{if(cueDirty&&!confirm('저장하지 않은 수정 내용이 있습니다. 닫을까요?'))e.preventDefault()});
+cuePrint.onclick=()=>{if(!cueCtx)return;cuePrintView.replaceChildren(el('h2',cueTitle.textContent),el('p',cueOwner.textContent));const t=el('table');cueCols(t,false);const th=el('thead'),r=el('tr');for(const c of cueColumns)r.append(el('th',c));th.append(r);const tb=el('tbody');for(const row of cueWorking.rows){const tr=el('tr');for(const v of row)tr.append(el('td',v));tb.append(tr)}t.append(th,tb);cuePrintView.append(t);if(cueWorking.ads)cuePrintView.append(el('h3','사회자 광고'),el('p',cueWorking.ads));if(cueWorking.pastorNote)cuePrintView.append(el('h3','담임목사 안내 / 메모'),el('p',cueWorking.pastorNote));document.body.classList.add('cue-print');window.print()};window.addEventListener('afterprint',()=>document.body.classList.remove('cue-print'));cueDialog.addEventListener('close',()=>{document.body.classList.remove('cue-print');if(!drawer.hidden&&mode==='cue')draw()});
+let cueSelectedDate='';
+function drawCuePicker(){const dates=[...new Set(data.social.filter(r=>!sel.value||same(r.name,sel.value)).map(r=>r.date))].sort();if(!dates.length){body.append(el('p','해당 목회자의 주일 사회 배정이 없습니다. 전체 목회자를 선택하면 모든 주일을 볼 수 있습니다.','sv-empty'));return}
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());if(!dates.includes(cueSelectedDate))cueSelectedDate=dates.find(d=>d>=today)||dates.at(-1);const box=el('div',null,'sv-cue-picker'),dateSelect=el('select'),l=el('label','주일 선택');for(const d of dates){const o=el('option',fmt(d));o.value=d;dateSelect.append(o)}dateSelect.value=cueSelectedDate;l.append(dateSelect);box.append(l);dateSelect.onchange=()=>{cueSelectedDate=dateSelect.value;draw()};
+ const parts=el('div',null,'sv-cue-parts');for(const r of data.social.filter(r=>r.date===cueSelectedDate).sort((a,b)=>a.part-b.part)){const p=Number(r.part),b=btn('');let stateText='새 큐시트';try{if(cueRead(r.date,p))stateText='저장됨'}catch(e){stateText='저장 내용 확인 필요'}b.append(el('span',p+'부 · '+cuePastor(r.name)),el('small',stateText));b.onclick=()=>cueOpen(r.date,p);parts.append(b)}box.append(parts,el('p','1·2·3부별로 독립 작성·저장할 수 있습니다. 1월 3일은 제공된 HWP를 기준으로 작성되며, 이후 날짜는 부별 기본 양식을 사용합니다.','sv-note'));body.append(box);summary.textContent='주일예배 사회자 큐시트 · '+dates.length+'주'
+}
+const cueTop=btn('사회자 큐시트');cueTop.id='socialCueOpen';topBtn?.insertAdjacentElement('afterend',cueTop);
+cueTop.onclick=()=>{mode='cue';show()};
+
 })();
