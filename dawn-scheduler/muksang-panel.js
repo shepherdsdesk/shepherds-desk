@@ -4,7 +4,7 @@ const SB='https://tcennjncooxewxvpgkjk.supabase.co/rest/v1/rpc/mk_get',PK='sb_pu
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const dt=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},fmt=s=>{const d=dt(s);return`${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`};
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch{return null}};
-const tab=el('button','묵상 촬영');tab.id='mkTab';tab.type='button';tab.setAttribute('aria-expanded','false');
+const tab=el('button','매일의 묵상');tab.id='mkTab';tab.type='button';tab.setAttribute('aria-label','매일의 묵상 바로가기');
 const box=el('aside');box.id='mkDrawer';box.hidden=true;box.setAttribute('aria-label','묵상 촬영 일정');
 const head=el('div',null,'mk-head'),t=el('div'),x=el('button','닫기');x.type='button';t.append(el('h2','묵상 촬영 일정'),el('p','보기만 됩니다'));head.append(t,x);
 const ctl=el('div',null,'mk-ctl'),sel=el('select');sel.setAttribute('aria-label','목사님 선택');ctl.append(sel);
@@ -27,11 +27,11 @@ function draw(){
   const put=(L,label)=>{let last='';if(label&&L.length)body.append(el('h3',label));for(const r of L){if(!n&&r.film!==last){body.append(el('h3',fmt(r.film)+' 촬영'));last=r.film}const d=el('div',null,'mk-row');d.append(el('b',n?fmt(r.film):r.name),el('b',r.time),el('span','본문'),el('div',r.text),el('span','송출'),el('div',fmt(r.air)));body.append(d)}};
   if(!next.length)return body.append(el('p','남은 촬영 일정이 없습니다.'));put(next)}
 async function show(){
-  box.hidden=false;document.body.classList.add('mk-open');tab.setAttribute('aria-expanded','true');x.focus();ctl.hidden=true;body.replaceChildren(el('p','불러오는 중입니다.'));
+  box.hidden=false;document.body.classList.add('mk-open');x.focus();ctl.hidden=true;body.replaceChildren(el('p','불러오는 중입니다.'));
   try{const d=await get();if(!d)return body.replaceChildren(el('p','받으신 묵상 촬영표 링크를 이 기기의 같은 브라우저에서 한 번 열어 주세요. 그다음부터 여기에서도 보입니다.'));
     rows=d.rows;const names=[...new Set(rows.map(r=>r.name))].sort((p,q)=>p.localeCompare(q,'ko')),o=(v,s)=>{const e=el('option',s);e.value=v;return e};sel.replaceChildren(o('','전체'),...names.map(v=>o(v,window.MKS?MKS.call(v):v+' 목사님')));
     let pre=ls('mk-panel-name');if(pre===null)try{pre=JSON.parse(ls('muksang-v2')||'{}').name}catch{}sel.value=names.includes(pre)?pre:'';ctl.hidden=false;draw()}
   catch(e){console.error(e);body.replaceChildren(el('p','촬영 일정을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'))}}
-const hide=()=>{box.hidden=true;document.body.classList.remove('mk-open');tab.setAttribute('aria-expanded','false');tab.focus()};
-tab.onclick=show;x.onclick=hide;sel.onchange=draw;addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)hide()});
+const hide=()=>{box.hidden=true;document.body.classList.remove('mk-open');tab.focus()};
+tab.onclick=()=>location.assign(a.href);tab.addEventListener('mkschedulepreview',show);x.onclick=hide;sel.onchange=draw;addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)hide()});
 })();
