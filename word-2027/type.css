@@ -1,0 +1,24 @@
+@font-face{font-family:"HCC Serif";src:url("fonts/serif.woff") format("woff");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"HCC Sans";src:url("fonts/sans.woff") format("woff");font-weight:400 600;font-style:normal;font-display:swap}
+@font-face{font-family:"HCC Sans";src:url("fonts/sans-bold.woff") format("woff");font-weight:650 900;font-style:normal;font-display:swap}
+:root{font-family:"HCC Sans",system-ui,sans-serif;color:#304439}
+body,button{font-family:"HCC Sans",system-ui,sans-serif}
+h1,.front-text,.verse{font-family:"HCC Serif","Noto Serif KR","AppleMyungjo",serif;font-weight:400;letter-spacing:-.025em;font-synthesis:none}
+h1{font-size:clamp(44px,6vw,72px);line-height:1.25}
+.front-text{font-size:34px;line-height:1.55}
+.verse{font-size:29px;line-height:1.65;word-break:keep-all;letter-spacing:-.02em;font-weight:400}
+.verse.long{font-size:24px;line-height:1.65}
+.card-label,.ref,.version,.card-bottom{font-family:"HCC Sans",system-ui,sans-serif;letter-spacing:0}
+.card-label{font-weight:400;font-size:13px}.ref{font-weight:700;font-size:14px}.version{font-weight:400}
+.intro p:not(.eyebrow){font-size:16px;letter-spacing:-.01em;line-height:1.85}
+.theme strong{font-weight:700;letter-spacing:-.025em}.theme small{font-size:12px;letter-spacing:0}
+.primary,.secondary{letter-spacing:-.015em}.primary{font-weight:700}
+body[data-view="result"] .intro{display:none}
+body[data-view="result"] .layout{display:flex;flex-direction:column;justify-content:center;max-width:490px;gap:0;padding-top:12px;padding-bottom:22px}
+body[data-view="result"] .right{max-width:410px}
+body[data-view="result"] .actions{margin-top:15px}
+body[data-view="result"] #home{margin-top:2px;background:#496650;font-size:16px;min-height:52px}
+body[data-view="result"] .hint{margin-top:12px}
+body[data-view="result"] .card-inner{justify-content:center;overflow:visible}
+@media(max-width:740px){h1{font-size:43px;letter-spacing:-.03em}.front-text{font-size:29px}.verse{font-size:26px;line-height:1.7}.verse.long{font-size:22px}.intro p:not(.eyebrow){font-size:14px;line-height:1.75}.theme strong{font-size:15px}.theme small{font-size:11px}body[data-view="result"] .layout{padding:4px 21px 16px}body[data-view="result"] .card{min-height:365px;padding:22px 24px 19px}body[data-view="result"] .right{max-width:390px}.card-year{font-size:19px}.card-label{font-size:12px}.ref{font-size:13px}.card-brand{padding:3px 7px}}
+@media(max-width:350px){h1{font-size:39px}.verse{font-size:23px}.verse.long{font-size:20px}.card{padding-inline:20px}body[data-view="result"] .card{padding-inline:18px}.theme small{font-size:10px}}
