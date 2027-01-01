@@ -115,3 +115,47 @@ $("draw").addEventListener("click",draw);$("home").addEventListener("click",home
 $("save").addEventListener("click",async()=>{try{download(await cardBlob());msg("말씀 카드 이미지를 저장했습니다.")}catch(e){msg("이미지를 저장하지 못했습니다. 다시 시도해 주세요.")}});
 $("share").addEventListener("click",async()=>{const [ref,v]=verses[current];const text="2027 할렐루야교회 5교구 말씀카드\n\n"+v+"\n"+ref+(partials.has(current)?" (일부)":"")+" · 개역개정\n\n예수님의 권세, 내 삶의 증거";try{if(navigator.share){const file=new File([await cardBlob()],"2027_할렐루야교회_5교구_말씀카드.png",{type:"image/png"});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:"2027 할렐루야교회 5교구 말씀카드"});msg("말씀 카드를 공유했습니다.");return}await navigator.share({title:"2027 할렐루야교회 5교구 말씀카드",text});msg("말씀을 공유했습니다.");return}if(navigator.clipboard){await navigator.clipboard.writeText(text);msg("말씀을 복사했습니다. 카카오톡 등에 붙여넣어 공유하세요.");return}msg("이미지 저장 후 카카오톡에서 사진을 공유해 주세요.")}catch(e){if(e.name!=="AbortError")msg("공유할 수 없습니다. 이미지 저장 후 공유해 주세요.")}});
 history.replaceState(null,"",location.pathname+location.search);showHome();
+
+// Count actual first draws, anonymously; one stable random ID per browser.
+const participationEndpoint="https://hallelujah-word-2027.indigodrum129.chatgpt.site/api/participation";
+const participantKey="hcc2027participant", pendingKey="hcc2027participantPending";
+let participantId="", pending=false, submitting=false, shownCount=-1;
+try{participantId=localStorage.getItem(participantKey)||"";pending=localStorage.getItem(pendingKey)==="1"}catch{}
+function getParticipantId(){
+  if(!participantId||!/^[-0-9a-f]{36}$/i.test(participantId)){
+    participantId=crypto.randomUUID();
+    try{localStorage.setItem(participantKey,participantId)}catch{}
+  }
+  return participantId;
+}
+function updateParticipation(count){
+  if(!Number.isSafeInteger(count)||count<0||count<shownCount)return;
+  shownCount=count;
+  const container=$("participation"), line=$("participationText");
+  line.replaceChildren();
+  if(count===0)line.textContent="함께 말씀을 묵상해 보세요.";
+  else{
+    const strong=document.createElement("strong");
+    strong.textContent=count.toLocaleString("ko-KR")+"명";
+    line.append(strong,document.createTextNode("이 말씀을 뽑고 함께 묵상하고 있습니다."));
+  }
+  container.hidden=false;
+}
+async function refreshParticipation(){
+  try{const r=await fetch(participationEndpoint,{cache:"no-store",credentials:"omit"});if(!r.ok)throw Error();const d=await r.json();updateParticipation(d.count)}catch{}
+}
+async function registerParticipation(){
+  if(!pending||submitting)return;submitting=true;
+  try{
+    const r=await fetch(participationEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",body:JSON.stringify({id:getParticipantId()}),keepalive:true});
+    if(!r.ok)throw Error();const d=await r.json();if(!Number.isSafeInteger(d.count)||d.count<0)throw Error();
+    pending=false;try{localStorage.removeItem(pendingKey)}catch{}updateParticipation(d.count);
+  }catch{}finally{submitting=false}
+}
+$("draw").addEventListener("click",()=>{
+  if(current<0)return;getParticipantId();pending=true;try{localStorage.setItem(pendingKey,"1")}catch{}registerParticipation();
+});
+refreshParticipation();registerParticipation();
+setInterval(()=>{if(!document.hidden){refreshParticipation();registerParticipation()}},30000);
+window.addEventListener("online",()=>{refreshParticipation();registerParticipation()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshParticipation();registerParticipation()}});
