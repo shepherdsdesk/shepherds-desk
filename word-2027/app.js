@@ -32,13 +32,45 @@ const verses=[
 ["이사야 40장 31절","오직 여호와를 앙망하는 자는 새 힘을 얻으리니 독수리가 날개치며 올라감 같을 것이요"],
 ["미가 6장 8절","오직 정의를 행하며 인자를 사랑하며 겸손하게 네 하나님과 함께 행하는 것이 아니냐"],
 ["여호수아 1장 9절","강하고 담대하라 두려워하지 말며 놀라지 말라 네가 어디로 가든지 네 하나님 여호와가 너와 함께 하느니라 하시니라"],
-["요한일서 4장 19절","우리가 사랑함은 그가 먼저 우리를 사랑하셨음이라"]
+["요한일서 4장 19절","우리가 사랑함은 그가 먼저 우리를 사랑하셨음이라"],
+["창세기 1장 1절","태초에 하나님이 천지를 창조하시니라"],
+["신명기 6장 5절","너는 마음을 다하고 뜻을 다하고 힘을 다하여 네 하나님 여호와를 사랑하라"],
+["여호수아 1장 8절","이 율법책을 네 입에서 떠나지 말게 하며 주야로 그것을 묵상하여"],
+["사무엘상 16장 7절","사람은 외모를 보거니와 나 여호와는 중심을 보느니라 하시더라"],
+["역대상 16장 34절","여호와께 감사하라 그는 선하시며 그의 인자하심이 영원함이로다"],
+["시편 27편 1절","여호와는 나의 빛이요 나의 구원이시니 내가 누구를 두려워하리요 여호와는 내 생명의 능력이시니 내가 누구를 무서워하리요"],
+["시편 34편 8절","너희는 여호와의 선하심을 맛보아 알지어다 그에게 피하는 자는 복이 있도다"],
+["시편 51편 10절","하나님이여 내 속에 정한 마음을 창조하시고 내 안에 정직한 영을 새롭게 하소서"],
+["시편 62편 5절","나의 영혼아 잠잠히 하나님만 바라라 무릇 나의 소망이 그로부터 나오는도다"],
+["시편 90편 12절","우리에게 우리 날 계수함을 가르치사 지혜로운 마음을 얻게 하소서"],
+["시편 121편 1~2절","내가 산을 향하여 눈을 들리라 나의 도움이 어디서 올까 나의 도움은 천지를 지으신 여호와에게서로다"],
+["잠언 16장 3절","너의 행사를 여호와께 맡기라 그리하면 네가 경영하는 것이 이루어지리라"],
+["이사야 41장 10절","두려워하지 말라 내가 너와 함께 함이라 놀라지 말라 나는 네 하나님이 됨이라 내가 너를 굳세게 하리라 참으로 너를 도와 주리라 참으로 나의 의로운 오른손으로 너를 붙들리라"],
+["이사야 43장 1절","너는 두려워하지 말라 내가 너를 구속하였고 내가 너를 지명하여 불렀나니 너는 내 것이라"],
+["예레미야애가 3장 22~23절","여호와의 인자와 긍휼이 무궁하시므로 우리가 진멸되지 아니함이니이다 이것들이 아침마다 새로우니 주의 성실하심이 크시도소이다"],
+["하박국 3장 18절","나는 여호와로 말미암아 즐거워하며 나의 구원의 하나님으로 말미암아 기뻐하리로다"],
+["마태복음 11장 28절","수고하고 무거운 짐 진 자들아 다 내게로 오라 내가 너희를 쉬게 하리라"],
+["마태복음 5장 9절","화평하게 하는 자는 복이 있나니 그들이 하나님의 아들이라 일컬음을 받을 것임이요"],
+["마가복음 10장 45절","인자가 온 것은 섬김을 받으려 함이 아니라 도리어 섬기려 하고 자기 목숨을 많은 사람의 대속물로 주려 함이니라"],
+["누가복음 9장 23절","또 무리에게 이르시되 아무든지 나를 따라오려거든 자기를 부인하고 날마다 제 십자가를 지고 나를 따를 것이니라"],
+["요한복음 8장 12절","나는 세상의 빛이니 나를 따르는 자는 어둠에 다니지 아니하고 생명의 빛을 얻으리라"],
+["요한복음 14장 27절","평안을 너희에게 끼치노니 곧 나의 평안을 너희에게 주노라"],
+["요한복음 16장 33절","세상에서는 너희가 환난을 당하나 담대하라 내가 세상을 이기었노라"],
+["사도행전 1장 8절","오직 성령이 너희에게 임하시면 너희가 권능을 받고 예루살렘과 온 유대와 사마리아와 땅 끝까지 이르러 내 증인이 되리라 하시니라"],
+["로마서 8장 31절","그런즉 이 일에 대하여 우리가 무슨 말 하리요 만일 하나님이 우리를 위하시면 누가 우리를 대적하리요"],
+["고린도후서 5장 17절","그런즉 누구든지 그리스도 안에 있으면 새로운 피조물이라 이전 것은 지나갔으니 보라 새 것이 되었도다"],
+["갈라디아서 2장 20절","그런즉 이제는 내가 사는 것이 아니요 오직 내 안에 그리스도께서 사시는 것이라"],
+["에베소서 6장 10절","끝으로 너희가 주 안에서와 그 힘의 능력으로 강건하여지고"],
+["빌립보서 4장 6절","아무 것도 염려하지 말고 다만 모든 일에 기도와 간구로, 너희 구할 것을 감사함으로 하나님께 아뢰라"],
+["골로새서 3장 17절","또 무엇을 하든지 말에나 일에나 다 주 예수의 이름으로 하고 그를 힘입어 하나님 아버지께 감사하라"],
+["히브리서 4장 16절","그러므로 우리는 긍휼하심을 받고 때를 따라 돕는 은혜를 얻기 위하여 은혜의 보좌 앞에 담대히 나아갈 것이니라"],
+["베드로전서 2장 9절","너희는 택하신 족속이요 왕 같은 제사장들이요 거룩한 나라요 그의 소유가 된 백성이니"]
 ];
-const partials=new Set([3,13,20,28,29,30]);
+const partials=new Set([3,13,20,28,29,30,34,35,45,52,53,54,58,63]);
 const $=id=>document.getElementById(id);let current=-1,last=-1;
 try {const saved=localStorage.getItem("hcc2027word");if(saved!==null&&/^\d+$/.test(saved)&&verses[Number(saved)])last=Number(saved)}catch{}
 // Each passage receives its own illustrated tile, chosen by theme.
-const artOrder=[31,24,1,2,3,4,23,6,7,15,9,10,8,11,13,12,17,20,5,19,22,14,18,16,25,26,27,28,0,21,29,30];
+const artOrder=[31,24,1,2,3,4,23,6,7,15,9,10,8,11,13,12,17,20,5,19,22,14,18,16,25,26,27,28,0,21,29,30,32,40,59,34,35,41,33,44,45,37,49,43,57,48,38,47,50,46,54,61,36,56,62,39,51,42,60,55,58,53,63,52];
 function artFor(i){const t=i<0?30:artOrder[i];return {sheet:Math.floor(t/8),col:t%4,row:Math.floor(t%8/4)}}
 function setArt(i){const a=artFor(i);$("card").classList.toggle("night",a.sheet===1&&a.col===2&&a.row===0);$("card").style.setProperty("--art","url('art/sheet"+a.sheet+".webp')");$("card").style.setProperty("--pos",(a.col*100/3)+"% "+(a.row*100)+"%")}
 function getLogo(){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>rej(new Error("교회 로고를 불러오지 못했습니다."));img.src="art/church-logo.png"})}
@@ -57,7 +89,7 @@ window.addEventListener("resize",()=>{if(current>=0)requestAnimationFrame(fitVer
 window.addEventListener("popstate",e=>{if(e.state&&Number.isInteger(e.state.word)&&verses[e.state.word])show(e.state.word,false);else showHome()});
 function wrap(ctx,txt,max){const lines=[];for(const para of txt.split("\n")){let line="";for(const word of para.split(/\s+/)){const test=line?line+" "+word:word;if(ctx.measureText(test).width<=max)line=test;else{if(line)lines.push(line);line=word;while(ctx.measureText(line).width>max&&line.length>1){let j=1;while(j<line.length&&ctx.measureText(line.slice(0,j+1)).width<=max)j++;lines.push(line.slice(0,j));line=line.slice(j)}}}if(line)lines.push(line)}return lines}
 async function cardBlob(){
-await document.fonts.ready;await Promise.all([document.fonts.load('400 76px "HCC Serif"'),document.fonts.load('400 34px "HCC Sans"'),document.fonts.load('700 34px "HCC Sans"')]);
+await document.fonts.ready;await Promise.all([document.fonts.load('400 68px "HCC Serif"'),document.fonts.load('400 34px "HCC Sans"'),document.fonts.load('700 34px "HCC Sans"')]);
 const id=current,[ref,verse]=verses[id],[{img,col,row},logo]=await Promise.all([loadArt(id),getLogo()]);
 const c=document.createElement("canvas");c.width=1080;c.height=1440;const x=c.getContext("2d");
 const sw=img.naturalWidth/4,sh=img.naturalHeight/2;
@@ -69,7 +101,7 @@ x.textAlign="center";x.textBaseline="middle";
 x.fillStyle=night?"#fff2c9":"#70552b";x.font="55px Georgia, serif";x.fillText("2 0 2 7",540,116);
 x.fillStyle=night?"#fff9e9":"#52634f";x.font='700 33px "HCC Sans", system-ui, "Malgun Gothic", sans-serif';x.fillText("마음에 새기는 말씀",540,189);
 x.strokeStyle="#b7a17b";x.lineWidth=2;x.beginPath();x.moveTo(485,246);x.lineTo(595,246);x.stroke();
-let size=76,lines=[],lh;do{x.font='400 '+size+'px "HCC Serif", "Noto Serif KR", serif';lines=wrap(x,verse,880);lh=size*1.66;size-=2}while(lines.length*lh>650&&size>38);
+let size=68,lines=[],lh;do{x.font='400 '+size+'px "HCC Serif", "Noto Serif KR", serif';lines=wrap(x,verse,880);lh=size*1.73;size-=2}while(lines.length*lh>650&&size>38);
 const contentHeight=lines.length*lh+100;const y=655-contentHeight/2+lh/2;
 x.fillStyle=night?"#fff9ea":"#283c36";lines.forEach((l,i)=>x.fillText(l,540,y+i*lh));
 x.font='700 37px "HCC Sans", system-ui, "Malgun Gothic", sans-serif';x.fillStyle=night?"#ffebba":"#775b2d";const refY=y+(lines.length-1)*lh+78;x.fillText(ref+(partials.has(id)?" (일부)":""),540,refY);
