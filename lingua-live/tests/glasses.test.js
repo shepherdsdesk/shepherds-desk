@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {LANGS} from '../js/config.js';
 import {OCR_LANG,DEVICE_GUIDE,timeout,geminiVision} from '../js/glasses.js';
-test('Glasses OCR supports all four app languages and device selection is guidance',()=>{
- assert.deepEqual(OCR_LANG,{ko:'kor',en:'eng',ja:'jpn',zh:'chi_sim'});
- assert.equal(Object.keys(DEVICE_GUIDE).length,3);
+test('Glasses OCR supports every app language and device selection is guidance',()=>{
+ assert.deepEqual(Object.keys(OCR_LANG),Object.keys(LANGS));
+ assert.equal(Object.keys(DEVICE_GUIDE).length,5);
  assert.match(DEVICE_GUIDE.mt9,/AIBuds/);
 });
 test('A late microphone permission result can be disposed',async()=>{

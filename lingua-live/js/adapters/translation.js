@@ -42,7 +42,7 @@ export async function translate(provider,text,from,to,config,progress=()=>{}){
  }
  return await deadline(browserCache.get(key).translate(text),4000);
  }catch(e){last=e}}
- if(!config.remote){const v=offlinePhrase(text,from,to);if(v){progress('내장 오프라인 문장');return v}throw Error('브라우저 번역 미지원. 공개 번역을 허용하거나 NLLB를 선택하세요.')}
+ if(!config.remote){const v=offlinePhrase(text,from,to);if(v){progress('내장 오프라인 문장');return v}throw Error('이 기기에서는 무료 번역에 외부 공개 번역 허용이 필요합니다. 설정에서 허용하거나 동시통역을 켜세요.')}
  // MyMemory public tier: chunk by UTF-8 byte size (limit 500 per query).
  const chunks=[];let part='';
  for(const ch of text){if(new TextEncoder().encode(part+ch).length>470){chunks.push(part);part=''}part+=ch}if(part)chunks.push(part);

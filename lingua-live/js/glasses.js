@@ -3,11 +3,13 @@ import {translate} from './adapters/translation.js';
 import {llm,request} from './services/api.js';
 import {unlock,audioState,micConstraints,micSession,rmsLevel,dbfs,classifySignal} from './audio.js';
 
-export const OCR_LANG={ko:'kor',en:'eng',ja:'jpn',zh:'chi_sim'};
+export const OCR_LANG={ko:'kor',en:'eng',ja:'jpn',zh:'chi_sim',vi:'vie',mn:'mon',ru:'rus',es:'spa',fr:'fra',th:'tha',id:'ind'};
 export const DEVICE_GUIDE={
- mt9:'MT9을 Bluetooth로 연결하고 AIBuds에서 촬영한 사진을 가져오세요.',
- opendot:'OpenDot 이어폰을 Bluetooth로 연결하세요. 사진 기능은 아이폰 사진 보관함을 사용합니다.',
- other:'아이폰의 Bluetooth 설정에서 기기를 연결하고 제어 센터의 오디오 출력을 확인하세요.'
+ shokz:'귀를 막지 않아 상대방 목소리와 번역을 함께 듣기 좋습니다. 이어폰 마이크는 내 목소리에 맞춰져 있으니, 상대방 말을 들을 때는 휴대폰을 상대 쪽에 두고 휴대폰 마이크를 써 보세요.',
+ opendot:'OpenDots는 귀를 막지 않아 상대방 목소리와 번역을 함께 듣기 좋습니다. 상대방 말을 들을 때는 휴대폰 마이크를 먼저 시험해 보세요.',
+ airpods:'상대방 목소리도 들리도록 주변음 허용을 켜세요. 상대방이 멀리 있으면 휴대폰을 상대 쪽에 두고 휴대폰 마이크를 써 보세요.',
+ mt9:'휴대폰은 MT9 안경을 블루투스 이어폰으로 인식합니다. 번역은 안경 스피커로 듣고, 사진은 AIBuds에서 찍어 아래 사진 번역에서 고르세요. 렌즈에 자막을 띄우지는 못합니다.',
+ other:'휴대폰의 블루투스 설정에서 기기를 먼저 연결하세요. 통화가 되는 이어폰이면 대부분 사용할 수 있습니다.'
 };
 const CDN='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/';
 let loader;
@@ -57,7 +59,7 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
   catch(e){status.textContent='실패 · '+(e.message||e)}
   finally{busy=false;onBusy(false);controls.forEach((b,i)=>b.disabled=disabled[i]);if((pause||handsfree.suspended)&&!wasSuspended&&canResume()){if(wasListening)await handsfree.unsuspend().catch(()=>{});else handsfree.suspended=false}}
  }
- device.value=read('glassesDevice','mt9');if(!DEVICE_GUIDE[device.value])device.value='mt9';
+ device.value=read('glassesDevice','shokz');if(!DEVICE_GUIDE[device.value])device.value='shokz';
  const guide=()=>$('glassesGuide').textContent=DEVICE_GUIDE[device.value];guide();device.onchange=()=>{guide();try{write('glassesDevice',device.value)}catch{}};
  for(const id of ['glassesSource','glassesTarget'])$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));
  $('glassesSource').value=getConfig().theirs;$('glassesTarget').value=getConfig().mine;

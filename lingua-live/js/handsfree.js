@@ -26,7 +26,7 @@ export class HandsFree {
 export function supportsAutoLanguage(provider,model){return provider==='soniox'||(provider==='openai'&&model==='whisper-1')}
 export function normalizeLanguage(code){
  const raw=String(code||'').toLowerCase();
- return ({korean:'ko',english:'en',japanese:'ja',chinese:'zh',mandarin:'zh',kor:'ko',eng:'en',jpn:'ja',zho:'zh',cmn:'zh'})[raw]||raw.split(/[-_]/)[0];
+ return ({korean:'ko',english:'en',japanese:'ja',chinese:'zh',mandarin:'zh',vietnamese:'vi',mongolian:'mn',russian:'ru',spanish:'es',french:'fr',thai:'th',indonesian:'id',kor:'ko',eng:'en',jpn:'ja',zho:'zh',cmn:'zh'})[raw]||raw.split(/[-_]/)[0];
 }
 export function dominantLanguage(tokens=[]){
  const weights={};for(const t of tokens){const code=normalizeLanguage(t.language);if(!code)continue;weights[code]=(weights[code]||0)+Math.max(1,String(t.text||'').trim().length)}

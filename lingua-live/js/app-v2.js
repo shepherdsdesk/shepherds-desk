@@ -1,4 +1,7 @@
-import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred,isLLM} from './config.js';
+import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred,isLLM,liveKey,setLiveKey} from './config.js';
+import {LiveInterpreter,testKey} from './live.js';
+import {openMic,PcmPlayer} from './live-audio.js';
+import {guessBetween} from './lang.js';
 import {Pipeline} from './pipeline.js';
 import {installGlasses} from './glasses.js';
 import {installUpdater} from './update.js';
@@ -14,44 +17,98 @@ function save(){try{write('config',config)}catch{toast('설정 저장 공간이 
 function saveLog(){try{write('log',log)}catch{toast('기록 저장 공간이 부족합니다. TXT로 내보내세요.')}}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),6000)}
 function button(text,cb){const b=document.createElement('button');b.textContent=text;b.type='button';b.addEventListener('click',cb);return b}
-function setState(s){const names={starting:'마이크 연결 중',idle:'일시정지',listening:'듣는 중',processing:'번역 중',playing:'음성 재생 중',blocked:'마이크 권한 필요'};$('liveOrb').dataset.state=s;$('hint').textContent=s==='listening'?'버튼을 누르지 않고 말씀하세요.':s==='processing'||s==='playing'?'완료 후 자동으로 다시 듣습니다.':s==='blocked'?'권한 허용 후 다시 연결하세요.':'앱을 열어 두면 자동 듣기를 시작합니다.';$('status').dataset.state=s;$('status').textContent=names[s]||s;$('handsfreeDot').dataset.live=String(s==='listening');$('handsfreeLabel').textContent=s==='listening'?'음성이 감지되면 자동 통역':s==='playing'?'번역 음성 재생 중':s==='processing'?'음성 처리 중':s==='starting'?'마이크 연결 중':'자동 듣기 대기';}
+function setState(s){const names={starting:'마이크 연결 중',idle:'일시정지',listening:'듣는 중',processing:'번역 중',playing:'음성 재생 중',blocked:'마이크 권한 필요',reconnecting:'다시 연결하는 중'};$('liveOrb').dataset.state=s;const isLive=config.mode==='live';$('facingState').textContent=names[s]||s;$('hint').textContent=isLive?(s==='listening'?(config.output==='earphone'?'멈추지 않고 들으며 번역합니다.':'번역이 나오는 동안에는 듣기를 잠시 쉽니다.'):s==='reconnecting'?'그동안 들은 말은 이어서 번역합니다.':s==='starting'?'잠시만 기다려 주세요.':'아래 버튼을 누르면 시작합니다.'):s==='listening'?'버튼을 누르지 않고 말씀하세요.':s==='processing'||s==='playing'?'완료 후 자동으로 다시 듣습니다.':s==='blocked'?'권한 허용 후 다시 연결하세요.':'앱을 열어 두면 자동 듣기를 시작합니다.';$('status').dataset.state=s;$('status').textContent=names[s]||s;$('handsfreeDot').dataset.live=String(s==='listening');$('handsfreeLabel').textContent=s==='listening'?'음성이 감지되면 자동 통역':s==='playing'?'번역 음성 재생 중':s==='processing'?'음성 처리 중':s==='starting'?'마이크 연결 중':isLive?'이어폰 동시통역':'자동 듣기 대기';}
 const bars=Array.from({length:21},()=>{const i=document.createElement('i');$('wave').append(i);return i});
 function level(n){bars.forEach((b,i)=>b.style.height=Math.max(4,Math.min(23,n*165*(.25+.75*Math.sin((i+1)*1.9)**2)))+'px')}
 function renderLog(){const root=$('log');root.replaceChildren();if(!log.length){const el=document.createElement('div');el.className='empty';el.textContent='대화를 시작해 보세요.\n상대방의 말은 내 언어로, 내 말은 상대방 언어로 통역합니다.';el.style.whiteSpace='pre-line';root.append(el);return}
  for(const row of ($('app').dataset.view==='history'?log:log.slice(-2))){const el=document.createElement('article');el.className='bubble '+(row.direction==='out'?'out':'');const meta=document.createElement('div');meta.className='bubble-meta';meta.textContent=(row.direction==='out'?'나':'상대방')+' · '+LANGS[row.from]?.name+' → '+LANGS[row.to]?.name+' · '+new Date(row.time).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});const paired=document.createElement('div');paired.className='paired';const a=document.createElement('div');a.className='original';a.textContent=row.text;const b=document.createElement('div');b.className='translated';b.textContent=row.translated;paired.append(a,b);el.append(meta,paired);if(row.back){const back=document.createElement('div');back.className='back';back.textContent='역번역: '+row.back;el.append(back)}
  const actions=document.createElement('div');actions.className='actions';actions.append(button('음성 재생',async()=>{await unlock().catch(()=>{});pipe.speak(row.translated,row.to)}),button('크게 보기',()=>{displayRow=row;$('bigText').textContent=row.translated;$('present').showModal()}));el.append(actions);root.append(el)}root.scrollTop=root.scrollHeight;
 }
-const ui={toast,direction:d=>{config.direction=d;showDirection(d);save()},state:setState,level,interim:t=>$('interim').textContent=t||'',running:v=>{$('mic').classList.toggle('running',v);$('mic').textContent=v?'Ⅱ  일시정지':'다시 연결하기';$('mic').setAttribute('aria-label',v?'자동 통역 일시정지':'자동 듣기 다시 연결')},add:r=>{log.push(r);saveLog();renderLog()},update:r=>{const i=log.findIndex(x=>x.id===r.id);if(i>=0)log[i]=r;saveLog();renderLog()}};
-const pipe=new Pipeline(config,ui);
-const handsfree=new HandsFree({pipeline:pipe,unlock,visible:()=>!document.hidden,ready:()=>!$('settings').open&&!settingsTesting&&!glassesBusy,onState:setState,onWake:()=>keepAwake?lock(true):undefined,onRelease:async()=>{await wake?.release().catch(()=>{});$('wakeBtn').setAttribute('aria-pressed','false')}});handsfree.enabled=config.autoListen;
+const ui={toast,direction:d=>{config.direction=d;showDirection(d);save()},state:setState,level,interim:t=>$('interim').textContent=t||'',running:v=>{$('mic').classList.toggle('running',v);$('mic').textContent=config.mode==='live'?(v?'통역 멈추기':'통역 시작'):v?'Ⅱ  일시정지':'다시 연결하기';$('mic').setAttribute('aria-label',v?'자동 통역 일시정지':'자동 듣기 다시 연결')},add:r=>{log.push(r);saveLog();renderLog();showFacing(r.direction,r.translated)},caption:showCaption,mic:(label,matched)=>{if(!matched)toast('고른 마이크를 찾지 못해 '+label+'(으)로 듣습니다. 기기 화면에서 점검해 보세요.')},fatal:e=>{handsfree.pause({disable:true}).catch(()=>{});toast(e.message)},update:r=>{const i=log.findIndex(x=>x.id===r.id);if(i>=0)log[i]=r;saveLog();renderLog()}};
+// Typed or repeated sentences must not make a running live session look stopped.
+const pipe=new Pipeline(config,{...ui,state:s=>setState(s==='idle'&&live.active?'listening':s),running:v=>{if(!live.active)ui.running(v)},level:n=>{if(!live.active)level(n)}});
+const live=new LiveInterpreter({config,ui,key:liveKey});
+// Whichever engine is selected is the one the automatic start/stop logic controls.
+const driver={get current(){return config.mode==='live'?live:pipe},get active(){return pipe.active||live.active},start(){return this.current.start()},async stop(){if(live.active)await live.stop();await pipe.stop()}};
+function showFacing(dir,text){if(text)$(dir==='out'?'facingOut':'facingIn').textContent=text}
+function showCaption(dir,src,out){
+ let el=document.getElementById('caption-'+dir);if(!src&&!out){el?.remove();return}
+ if(!el){el=document.createElement('div');el.id='caption-'+dir;el.className='caption';el.append(document.createElement('small'),document.createElement('p'));$('captions').append(el)}
+ el.firstChild.textContent=src.slice(-120);el.lastChild.textContent=out;showFacing(dir,out);
+}
+const handsfree=new HandsFree({pipeline:driver,unlock,visible:()=>!document.hidden,ready:()=>(config.mode!=='free'||config.remoteAsked)&&!$('consent').open&&!$('settings').open&&!settingsTesting&&!glassesBusy,onState:setState,onWake:()=>keepAwake?lock(true):undefined,onRelease:async()=>{await wake?.release().catch(()=>{});$('wakeBtn').setAttribute('aria-pressed','false')}});handsfree.enabled=config.mode!=='live'&&config.autoListen;
 let firstGesture=false;
-function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('modeBadge').textContent=config.mode==='free'?'무료 모드':'개인 API';$('summary').disabled=config.mode!=='api'||!isLLM(engine(config,'translation'));renderPhrases();showOutput()}
-function renderPhrases(){$('tiles').replaceChildren(...config.phrases.map(t=>button(t,async()=>{await unlock().catch(()=>{});pipe.submit(t,'out',{auto:true})})))}
-function showOutput(){$('outputBoth').setAttribute('aria-pressed',String(config.autoSpeakOut));$('outputBoth').textContent=config.autoSpeakOut?'양쪽 번역 음성 자동 재생':'상대방 말만 자동 재생'}
-$('outputBoth').onclick=()=>{config.autoSpeakOut=!config.autoSpeakOut;save();showOutput();toast(config.autoSpeakOut?'내 말과 상대방 말의 번역을 모두 재생합니다.':'상대방 말만 자동 재생합니다.')};
+function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('app').dataset.engine=config.mode;$('modeBadge').textContent={live:'동시통역',free:'기본 통역',api:'개인 API'}[config.mode];for(const [id,on] of [['liveListen',config.liveMode==='listen'],['liveTalk',config.liveMode==='talk'],['outEarphone',config.output==='earphone'],['outSpeaker',config.output!=='earphone']])$(id).setAttribute('aria-pressed',String(on));$('facingMine').textContent=LANGS[config.mine].name;$('facingTheirs').textContent=LANGS[config.theirs].name;$('summary').disabled=config.mode!=='api'||!isLLM(engine(config,'translation'));renderPhrases();showOutput()}
+function renderPhrases(){$('tiles').replaceChildren(...config.phrases.map(t=>button(t,async()=>{await unlock().catch(()=>{});const go=()=>{pipe.submit(t,'out',{auto:true});view('translate')};if(config.mode!=='api'&&!config.remoteAsked)askConsent(go);else go()})))}
+function showOutput(){if(config.mode==='live'){const talk=config.liveMode==='talk';$('outputBoth').hidden=!talk;$('outputBoth').setAttribute('aria-pressed',String(config.partnerSpeak));$('outputBoth').textContent=config.partnerSpeak?'내 말 번역: 소리도 내기':'내 말 번역: 화면에만 보이기';return}$('outputBoth').hidden=false;$('outputBoth').setAttribute('aria-pressed',String(config.autoSpeakOut));$('outputBoth').textContent=config.autoSpeakOut?'양쪽 번역 음성 자동 재생':'상대방 말만 자동 재생'}
+$('outputBoth').onclick=()=>{if(config.mode==='live'){config.partnerSpeak=!config.partnerSpeak;save();showOutput();return}config.autoSpeakOut=!config.autoSpeakOut;save();showOutput();toast(config.autoSpeakOut?'내 말과 상대방 말의 번역을 모두 재생합니다.':'상대방 말만 자동 재생합니다.')};
 $('outputTest').onclick=async()=>{await unlock().catch(()=>{});await pipe.speak('음성 재생 테스트입니다.','ko')};
 refresh();save();renderLog();showDirection(pipe.direction);
 function attemptAuto(){handsfree.reconcile().catch(e=>{setState('blocked');toast('자동 듣기 연결 실패: '+e.message)})}
-if(config.autoListen)attemptAuto();else{setState('idle');ui.running(false)}
+if(config.mode==='live'||!config.autoListen||!config.remoteAsked){setState('idle');ui.running(false)}else attemptAuto();
 // One ordinary interaction can satisfy iOS activation; don't restart after an explicit pause.
 document.addEventListener('pointerdown',e=>{
  if(firstGesture===false){firstGesture=true;primeNativeSpeech();unlock().catch(()=>{})}
- if(e.target.closest('#mic,#outputBoth,#outputTest,#settingsBtn,#navSettings,#themeBtn,#updateBanner,#glasses,dialog,input,textarea,select'))return;
- if(handsfree.enabled&&!handsfree.suspended&&!pipe.active)handsfree.reconcile({gesture:true}).catch(()=>{});
+ if(e.target.closest('#mic,#outputBoth,#outputTest,#settingsBtn,#navSettings,#themeBtn,#updateBanner,#glasses,dialog,input,textarea,select,.controls .direction,#livePromo,.bottom-nav'))return;
+ if(handsfree.enabled&&!handsfree.suspended&&!driver.active)handsfree.reconcile({gesture:true}).catch(()=>{});
 },{capture:true});
-$('mic').onclick=async()=>{if(pipe.active||handsfree.starting){await handsfree.pause({disable:true});return}await handsfree.resume(true)};
+$('mic').onclick=async()=>{if(driver.active||handsfree.starting){await handsfree.pause({disable:true});return}
+ if(config.mode==='live'&&!liveKey()){openLiveSetup();return}
+ if(config.mode==='free'&&!config.remoteAsked){askConsent();return}
+ try{await handsfree.resume(true)}catch(e){await handsfree.pause({disable:true});toast(e.message)}};
 $('incoming').onclick=()=>direction('in');$('outgoing').onclick=()=>direction('out');$('automatic').onclick=()=>direction('auto');
 function showDirection(d){for(const [id,v] of [['incoming','in'],['outgoing','out'],['automatic','auto']])$(id).setAttribute('aria-pressed',d===v)}
 async function direction(d){
- if(d==='auto'){const p=engine(config,'stt');if(!supportsAutoLanguage(p,cred(config,'stt',p).model)){toast('자동 양방향은 개인 API STT에서 Soniox 또는 OpenAI whisper-1을 선택하세요. 무료 모드는 선택한 방향을 자동으로 계속 듣습니다.');return}}
+ if(d==='auto'){const p=engine(config,'stt');if(!supportsAutoLanguage(p,cred(config,'stt',p).model)){toast('두 언어를 자동으로 구분하려면 동시통역을 켜세요.');openLiveSetup();return}}
  showDirection(d);await pipe.setDirection(d);save();
 }
-async function applyConfig(){save();refresh();await pipe.reconfigure(config)}
+async function applyConfig(){save();refresh();live.config=config;if(config.mode==='live'){if(pipe.active)await pipe.stop();pipe.config=config;try{await live.reconfigure(config)}catch(e){ui.fatal(e)}}else{if(live.active)await live.stop();await pipe.reconfigure(config)}}
+for(const [id,key,value] of [['liveListen','liveMode','listen'],['liveTalk','liveMode','talk'],['outEarphone','output','earphone'],['outSpeaker','output','speaker']])$(id).onclick=async()=>{
+ if(config[key]===value)return;config[key]=value;
+ if(key==='output'){save();refresh();if(config.mode==='live')setState($('status').dataset.state);else if(pipe.active)await pipe.reconfigure(config);return}
+ await applyConfig();
+};
+// --- simultaneous interpretation setup ---
+function openLiveSetup(){if($('settings').open)$('settings').close();$('liveKeyInput').value=liveKey();$('liveKeyDelete').hidden=!liveKey();$('liveSetupStatus').textContent='';$('liveSetup').showModal()}
+$('livePromo').onclick=()=>{if(liveKey())enableLive();else openLiveSetup()};$('liveKeyBtn').onclick=openLiveSetup;
+async function enableLive(){await handsfree.pause({disable:true});config.mode='live';config.output='earphone';await applyConfig();setState('idle');ui.running(false)}
+$('liveConnect').onclick=async()=>{
+ const key=$('liveKeyInput').value.trim(),note=$('liveSetupStatus');if(!key){note.textContent='키를 붙여 넣어 주세요.';return}
+ $('liveConnect').disabled=true;note.textContent='연결을 확인하는 중입니다.';
+ try{await testKey(key);setLiveKey(key,$('liveRemember').checked);await enableLive();$('liveSetup').close();toast('준비됐습니다. 이어폰을 끼고 통역 시작을 누르세요.')}
+ catch(e){note.textContent=e.message}finally{$('liveConnect').disabled=false}
+};
+$('liveKeyDelete').onclick=async()=>{setLiveKey('');await handsfree.pause({disable:true});if(config.mode==='live'){config.mode='free';await applyConfig()}$('liveSetup').close();toast('키를 삭제했습니다.')};
+// --- first-run consent for external translation ---
+let afterConsent=null;
+function askConsent(then=null){afterConsent=then;if(!$('consent').open)$('consent').showModal()}
+function answerConsent(allow){config.remote=allow;config.remoteAsked=true;if(!allow&&config.mode==='free')handsfree.enabled=false;save();$('consent').close();const then=afterConsent;afterConsent=null;if(then)then();else if(allow&&config.mode==='free')handsfree.resume(true).catch(e=>toast(e.message))}
+$('consentYes').onclick=()=>answerConsent(true);$('consentNo').onclick=()=>answerConsent(false);$('consent').oncancel=e=>{e.preventDefault();answerConsent(false)};
+$('facingBtn').onclick=()=>{for(const [id,d] of [['facingOut','out'],['facingIn','in']])if(!$(id).textContent)$(id).textContent=log.findLast?.(r=>r.direction===d)?.translated||'';$('facing').showModal()};
+// --- device check: play sound while the microphone is open, as real use does ---
+function showMicPref(){const p=read('micPref','auto');document.querySelectorAll('[data-mic-pref]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.micPref===p)))}
+document.querySelectorAll('[data-mic-pref]').forEach(b=>b.onclick=async()=>{write('micPref',b.dataset.micPref);showMicPref();$('deviceCheckStatus').textContent='마이크를 바꿨습니다. 점검을 다시 해 보세요.';$('deviceCheckAsk').hidden=true;if(live.active)await live.restartMic()});showMicPref();
+$('deviceCheck').onclick=async()=>{
+ const note=$('deviceCheckStatus'),b=$('deviceCheck');b.disabled=true;$('deviceCheckAsk').hidden=true;note.textContent='준비 중입니다.';glassesBusy=true;let mic,peak=0;
+ try{
+  await unlock().catch(()=>{});await handsfree.suspend();
+  mic=await openMic({far:true,onChunk:(_,rms)=>{peak=Math.max(peak,rms)}});note.textContent='소리가 나는 동안 평소처럼 말해 보세요.';
+  const player=new PcmPlayer();for(const f of [523,659,784,523,659,784])player.push(Float32Array.from({length:14400},(_,i)=>Math.sin(2*Math.PI*f*i/24000)*.22*Math.sin(Math.PI*i/14400)));
+  await new Promise(r=>setTimeout(r,4000));
+  note.textContent='사용한 마이크: '+mic.label+(mic.matched?'':' (고른 마이크를 찾지 못함)')+'. '+(peak>.008?'목소리가 잘 들어왔습니다.':peak>.0015?'목소리가 작게 들어왔습니다. 휴대폰을 더 가까이 두세요.':'목소리가 들어오지 않았습니다. 다른 마이크를 골라 보세요.')+' 소리는 어디에서 들렸나요?';$('deviceCheckAsk').hidden=false;
+ }catch(e){note.textContent='점검하지 못했습니다. '+e.message}
+ finally{mic?.stop();glassesBusy=false;b.disabled=false;if(!document.hidden)handsfree.unsuspend().catch(()=>{})}
+};
+$('heardYes').onclick=()=>{config.output='earphone';save();refresh();$('deviceCheckAsk').hidden=true;$('deviceCheckStatus').textContent='좋습니다. 이 설정으로 통역하세요.'};
+$('heardNo').onclick=()=>{$('deviceCheckAsk').hidden=true;const p=read('micPref','auto');$('deviceCheckStatus').textContent=p!=='headset'?'마이크를 "이어폰·안경"으로 바꾸고 다시 점검해 보세요. 휴대폰에 따라 이어폰 마이크를 써야 소리도 이어폰으로 나갑니다.':'휴대폰의 블루투스 설정에서 연결을 확인하고, 제어 센터에서 소리 나갈 기기를 이어폰으로 고른 뒤 다시 점검하세요.'};
 $('mine').onchange=async()=>{config.mine=$('mine').value;if(config.mine===config.theirs)config.theirs=Object.keys(LANGS).find(l=>l!==config.mine);await applyConfig()};
 $('theirs').onchange=async()=>{config.theirs=$('theirs').value;if(config.mine===config.theirs)config.mine=Object.keys(LANGS).find(l=>l!==config.theirs);await applyConfig()};
 $('swap').onclick=async()=>{[config.mine,config.theirs]=[config.theirs,config.mine];await applyConfig()};
 $('preset').onchange=()=>{config.preset=$('preset').value;save()};
-$('textForm').onsubmit=async e=>{e.preventDefault();const t=$('textInput').value;$('textInput').value='';await unlock().catch(()=>{});pipe.submit(t,pipe.direction==='auto'?'out':pipe.direction)};
+$('textForm').onsubmit=async e=>{e.preventDefault();const t=$('textInput').value;$('textInput').value='';await unlock().catch(()=>{});
+ // Follow the language that was actually typed, not the button that happens to be selected.
+ const typed=guessBetween(t,config.mine,config.theirs),dir=typed?(typed===config.mine?'out':'in'):config.mode==='live'||pipe.direction==='auto'?'out':pipe.direction;
+ const go=()=>pipe.submit(t,dir);if(config.mode!=='api'&&!config.remoteAsked)askConsent(go);else go()};
 $('bigSpeak').onclick=async()=>{await unlock().catch(()=>{});if(displayRow)pipe.speak(displayRow.translated,displayRow.to)};
 $('export').onclick=()=>{const t=log.map(r=>new Date(r.time).toLocaleString()+' | '+LANGS[r.from].name+' → '+LANGS[r.to].name+'\n'+r.text+'\n'+r.translated+(r.back?'\n역번역: '+r.back:'')).join('\n\n');const url=URL.createObjectURL(new Blob(['\ufeff',t],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='Lingua-Live-'+new Date().toISOString().slice(0,10)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)};
 $('clear').onclick=()=>{if(confirm('이 기기에 저장된 모든 대화 기록을 삭제할까요?')){log=[];saveLog();renderLog()}};
@@ -65,14 +122,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){handsfree.
 window.addEventListener('pagehide',()=>handsfree.suspend().catch(()=>{}));window.addEventListener('pageshow',()=>{if(!document.hidden&&!$('settings').open&&!settingsTesting&&!glassesBusy)handsfree.unsuspend().catch(()=>{})});
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 $('settingsBtn').onclick=async()=>{await handsfree.suspend();draft=JSON.parse(JSON.stringify(config));$('remote').checked=draft.remote;$('reverse').checked=draft.reverse;$('autoListen').checked=draft.autoListen;$('autoSpeakOut').checked=draft.autoSpeakOut;renderSettings();$('settings').showModal()};
-$('freeMode').onclick=()=>{draft.mode='free';renderSettings()};$('apiMode').onclick=()=>{draft.mode='api';renderSettings()};
+$('freeMode').onclick=()=>{draft.mode='free';renderSettings()};$('apiMode').onclick=()=>{draft.mode='api';renderSettings()};$('liveModeBtn').onclick=()=>{draft.mode='live';renderSettings()};
 function renderSettings(){
- $('freeMode').setAttribute('aria-pressed',draft.mode==='free');$('apiMode').setAttribute('aria-pressed',draft.mode==='api');
+ $('freeMode').setAttribute('aria-pressed',draft.mode==='free');$('apiMode').setAttribute('aria-pressed',draft.mode==='api');$('liveModeBtn').setAttribute('aria-pressed',draft.mode==='live');
+ $('modeHelp').textContent={live:'이어폰을 끼고 상대방이 말하는 동안 이어서 듣습니다. Google 키가 필요합니다.',free:'키 없이 씁니다. 한 사람씩 번갈아 말해야 합니다.',api:'고급 설정에서 고른 유료 엔진을 씁니다.'}[draft.mode];$('liveKeyBtn').hidden=draft.mode!=='live';
  const root=$('engineSettings');root.replaceChildren();
  for(const [stage,providers] of Object.entries(PROVIDERS)){
  const box=document.createElement('section');box.className='engine';const h=document.createElement('h3');h.textContent={stt:'STT · 음성 인식',translation:'번역 · LLM',tts:'TTS · 음성 출력'}[stage];const select=document.createElement('select');select.setAttribute('aria-label',h.textContent);
  for(const [p,[name]] of Object.entries(providers))if(draft.mode==='api'||local(stage,p))select.add(new Option(name,p));
- select.value=engine(draft,stage);select.onchange=()=>{(draft.mode==='free'?draft.freeSelected:draft.selected)[stage]=select.value;renderSettings()};box.append(h,select);
+ select.value=engine(draft,stage);select.onchange=()=>{(draft.mode==='api'?draft.selected:draft.freeSelected)[stage]=select.value;renderSettings()};box.append(h,select);
  const p=select.value,c=cred(draft,stage,p),key=stage+':'+p;draft.credentials[key]=c;
  function field(label,value,onchange,type='text'){const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=type;input.value=value;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.oninput=()=>onchange(input.value);l.append(input);box.append(l);return input}
  if(!local(stage,p)){
@@ -98,7 +156,7 @@ async function testEngine(stage,p,c,output){
  await unlock().catch(()=>{});const a=createSTT(p,c);
  try{await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('테스트 시간 초과')),p==='whisper'?300000:45000);a.start({lang:'ko',onFinal:()=>{clearTimeout(timer);resolve()},onInterim:t=>output.textContent=t,onError:e=>{clearTimeout(timer);reject(e)}}).catch(e=>{clearTimeout(timer);reject(e)})})}finally{await a.stop()}
 }
-$('saveSettings').onclick=async()=>{if(settingsTesting){toast('테스트가 끝난 후 저장해 주세요.');return}draft.remote=$('remote').checked;draft.reverse=$('reverse').checked;draft.autoListen=$('autoListen').checked;draft.autoSpeakOut=$('autoSpeakOut').checked;if(config.autoListen!==draft.autoListen)handsfree.enabled=draft.autoListen;config=draft;await applyConfig();$('settings').close();toast('설정이 저장되었습니다.')};
+$('saveSettings').onclick=async()=>{if(settingsTesting){toast('테스트가 끝난 후 저장해 주세요.');return}draft.remote=$('remote').checked;draft.reverse=$('reverse').checked;draft.autoListen=$('autoListen').checked;draft.autoSpeakOut=$('autoSpeakOut').checked;if(draft.remote)draft.remoteAsked=true;if(draft.mode==='live'&&!liveKey()){openLiveSetup();return}if(draft.mode!==config.mode)handsfree.enabled=draft.mode!=='live'&&draft.autoListen;else if(config.autoListen!==draft.autoListen&&draft.mode!=='live')handsfree.enabled=draft.autoListen;config=draft;await applyConfig();$('settings').close();toast('설정이 저장되었습니다.')};
 $('settings').addEventListener('close',()=>{if(!settingsTesting&&!document.hidden)handsfree.unsuspend().catch(()=>{})});
 if(location.protocol!=='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')toast('마이크와 PWA 설치는 HTTPS에서 사용하세요.');
 // Mobile views preserve the listening session; just the presentation changes.
@@ -109,4 +167,5 @@ let theme=read('theme','system');function applyTheme(){if(theme==='system')delet
 applyTheme();$('themeBtn').onclick=()=>{theme=theme==='system'?'dark':theme==='dark'?'light':'system';try{write('theme',theme)}catch{}applyTheme();toast('화면 테마: '+({'system':'자동','light':'라이트','dark':'다크'}[theme]))};
 installGlasses({getConfig:()=>config,pipe,handsfree,toast,view,onBusy:b=>{glassesBusy=b},canResume:()=>!document.hidden&&!$('settings').open&&!settingsTesting});
 view('translate');
-installUpdater({version:'2.2.0',toast,canApply:()=>!pipe.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
+installUpdater({version:'3.0.0',toast,canApply:()=>!driver.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
+if(config.mode==='free'&&!config.remoteAsked)askConsent();

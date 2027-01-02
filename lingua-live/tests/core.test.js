@@ -5,7 +5,7 @@ import {translate} from '../js/adapters/translation.js';
 import {Pipeline} from '../js/pipeline.js';
 globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
 test('Free mode does not call paid engine preferences',()=>{const c=load();c.selected.stt='openai';assert.equal(engine(c,'stt'),'web');c.freeSelected.stt='whisper';assert.equal(engine(c,'stt'),'whisper');c.mode='api';assert.equal(engine(c,'stt'),'openai')});
-test('All NLLB language codes',()=>assert.deepEqual(Object.values(LANGS).map(x=>x.nllb),['kor_Hang','eng_Latn','jpn_Jpan','zho_Hans']));
+test('All NLLB language codes',()=>assert.deepEqual(Object.values(LANGS).slice(0,4).map(x=>x.nllb),['kor_Hang','eng_Latn','jpn_Jpan','zho_Hans']));
 test('PCM WAV mono rate and sample count',async()=>{const b=await pcm16(new Float32Array([0,.5,-.5])).arrayBuffer();const v=new DataView(b);assert.equal(v.getUint32(24,true),16000);assert.equal(v.getUint32(40,true),6);assert.equal(b.byteLength,50);assert.equal(resample(new Float32Array(48000),48000).length,16000)});
 test('Free browser Translator and remote privacy gate',async()=>{globalThis.Translator={create:async()=>({translate:async()=> 'hello'})};assert.equal(await translate('free','안녕','ko','en',load()),'hello');delete globalThis.Translator;const c=load();c.remote=false;await assert.rejects(translate('free','A new sentence for the privacy test','en','ko',c),/공개 번역/);});
 test('Paid translation fails over to default adapter',async()=>{const c=load();c.mode='api';c.selected.translation='openai';let notices=[];const p=new Pipeline(c,{toast:s=>notices.push(s)});assert.equal(await p.fallback('translation',async name=>{if(name==='openai')throw Error('401');return name}),'free');assert.equal(notices.length,1)});

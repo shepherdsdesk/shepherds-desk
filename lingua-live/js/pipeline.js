@@ -3,9 +3,12 @@ import {createSTT,webAvailable} from './adapters/stt.js';
 import {translate} from './adapters/translation.js';
 import {synth,stopAudio} from './adapters/tts.js';
 import {supportsAutoLanguage,routeLanguage} from './handsfree.js';
+// iOS cannot reliably recognise speech while its own voice is playing, so overlap is for other platforms.
+const IOS=typeof navigator!=='undefined'&&(/iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
 export class Pipeline{
  constructor(config,ui){this.config=config;this.ui=ui;this.active=false;this.direction=config.direction||'in';this.adapter=null;this.epoch=0;this.queue=Promise.resolve();this.sttFallback=null;this.busy=0;this.session=0}
  pair(direction=this.direction){return direction==='in'?[this.config.theirs,this.config.mine]:[this.config.mine,this.config.theirs]}
+ get overlap(){return this.config.output==='earphone'&&!IOS}
  async start(){if(this.active)return;this.active=true;this.sttFallback=null;this.ui.running(true);if(!this.busy)await this.listen()}
  async stop(){this.session++;this.active=false;stopAudio();this.ui.running(false);await this.pause();this.ui.state('idle')}
  async pause(){this.epoch++;const a=this.adapter;this.adapter=null;await a?.stop();this.ui.level(0)}
@@ -21,7 +24,7 @@ export class Pipeline{
  if(!local('stt',p)&&!this.sttFallback){this.sttFallback=webAvailable()?'web':'whisper';this.ui.toast('STT 오류 · '+this.sttFallback+' 무료 인식으로 전환');await this.listen();return}
  this.active=false;this.ui.running(false);this.ui.state('idle');this.ui.toast('음성 인식 실패: '+e.message+' · 직접 입력을 이용하세요.');
  };
- try{await a.start({lang,onFinal:(t,l)=>{if(!valid())return;const d=direction==='auto'?routeLanguage(l,this.config.mine,this.config.theirs):direction;if(!d){this.ui.toast('언어 판별이 불명확합니다. 다시 말씀해 주세요.');return}return this.submit(t,d)},onInterim:t=>valid()&&this.ui.interim(t),onLevel:n=>valid()&&this.ui.level(n),onError:fail,onStatus:s=>valid()&&this.ui.state(s)})}catch(e){await fail(e)}
+ try{await a.start({lang,onFinal:(t,l)=>{if(!valid())return;const d=direction==='auto'?routeLanguage(l,this.config.mine,this.config.theirs):direction;if(!d){this.ui.toast('언어 판별이 불명확합니다. 다시 말씀해 주세요.');return}const job=this.submit(t,d);return this.overlap?undefined:job},onInterim:t=>valid()&&this.ui.interim(t),onLevel:n=>valid()&&this.ui.level(n),onError:fail,onStatus:s=>valid()&&this.ui.state(s)})}catch(e){await fail(e)}
  }
  async fallback(stage,run){
  const p=engine(this.config,stage);
@@ -33,8 +36,8 @@ export class Pipeline{
  }
  enqueue(fn){const job=this.queue.then(fn);this.queue=job.catch(()=>{});return job}
  async guarded(fn){
- this.busy++;await this.pause();
- try{return await fn()}finally{this.busy--;this.ui.interim('');if(this.active&&!this.busy)await this.listen();else if(!this.active)this.ui.state('idle')}
+ this.busy++;if(!this.overlap)await this.pause();
+ try{return await fn()}finally{this.busy--;this.ui.interim('');if(this.active&&!this.busy){if(this.adapter)this.ui.state('listening');else await this.listen()}else if(!this.active)this.ui.state('idle')}
  }
  submit(raw,direction=this.direction,{auto=direction==='in'||this.config.autoSpeakOut}={}){
  const text=raw.trim();if(!text)return Promise.resolve();
@@ -47,7 +50,8 @@ export class Pipeline{
  if(session!==this.session)return;let row={id:crypto.randomUUID?.()||String(Date.now()+Math.random()),time:new Date().toISOString(),direction,from,to,text,translated,back:''};
  this.ui.add(row);
  if(auto&&session===this.session){await this.playInternal(translated,to).catch(e=>this.ui.toast('재생 실패: '+e.message))}
- if(direction==='out'&&this.config.reverse&&session===this.session){try{this.ui.state('processing');row.back=await this.fallback('translation',p=>translate(p,translated,to,from,this.config,this.ui.interim));this.ui.update(row)}catch(e){row.back='역번역 실패';this.ui.update(row)}}
+ // Checking the translation must not keep the microphone closed.
+ if(direction==='out'&&this.config.reverse&&session===this.session)this.fallback('translation',p=>translate(p,translated,to,from,this.config)).catch(()=>'역번역 실패').then(back=>{row.back=back;this.ui.update(row)})
  }catch(e){if(session!==this.session)return;this.ui.toast('번역 실패: '+e.message);this.ui.add({id:String(Date.now()),time:new Date().toISOString(),direction,from,to,text,translated:'번역 실패',back:''})}
  }));
  }
