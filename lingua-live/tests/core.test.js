@@ -7,7 +7,7 @@ globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
 test('Free mode does not call paid engine preferences',()=>{const c=load();c.selected.stt='openai';assert.equal(engine(c,'stt'),'web');c.freeSelected.stt='whisper';assert.equal(engine(c,'stt'),'whisper');c.mode='api';assert.equal(engine(c,'stt'),'openai')});
 test('All NLLB language codes',()=>assert.deepEqual(Object.values(LANGS).map(x=>x.nllb),['kor_Hang','eng_Latn','jpn_Jpan','zho_Hans']));
 test('PCM WAV mono rate and sample count',async()=>{const b=await pcm16(new Float32Array([0,.5,-.5])).arrayBuffer();const v=new DataView(b);assert.equal(v.getUint32(24,true),16000);assert.equal(v.getUint32(40,true),6);assert.equal(b.byteLength,50);assert.equal(resample(new Float32Array(48000),48000).length,16000)});
-test('Free browser Translator and remote privacy gate',async()=>{globalThis.Translator={create:async()=>({translate:async()=> 'hello'})};assert.equal(await translate('free','안녕','ko','en',load()),'hello');delete globalThis.Translator;const c=load();c.remote=false;await assert.rejects(translate('free','hello','en','ko',c),/공개 번역/);});
+test('Free browser Translator and remote privacy gate',async()=>{globalThis.Translator={create:async()=>({translate:async()=> 'hello'})};assert.equal(await translate('free','안녕','ko','en',load()),'hello');delete globalThis.Translator;const c=load();c.remote=false;await assert.rejects(translate('free','A new sentence for the privacy test','en','ko',c),/공개 번역/);});
 test('Paid translation fails over to default adapter',async()=>{const c=load();c.mode='api';c.selected.translation='openai';let notices=[];const p=new Pipeline(c,{toast:s=>notices.push(s)});assert.equal(await p.fallback('translation',async name=>{if(name==='openai')throw Error('401');return name}),'free');assert.equal(notices.length,1)});
 test('Guard stops mic before TTS and resumes after',async()=>{const c=load();let events=[];const p=new Pipeline(c,{level:()=>{},interim:()=>{},state:()=>{}});p.active=true;p.adapter={stop:async()=>events.push('stop')};p.listen=async()=>events.push('resume');await p.guarded(async()=>events.push('play'));assert.deepEqual(events,['stop','play','resume'])});
 
@@ -34,4 +34,9 @@ test('Detected languages route safely without guessing between speaker languages
 });
 test('No paid routing automatically in free direction mode',()=>{
  const c=load();c.mode='free';c.selected.stt='soniox';assert.equal(supportsAutoLanguage(engine(c,'stt'),cred(c,'stt',engine(c,'stt')).model),false);
+});
+
+test('Offline phrase lookup handles only exact known phrases',async()=>{
+ const c=load();c.remote=false;assert.equal(await translate('free','Thank you!','en','ko',c),'감사합니다.');
+ await assert.rejects(translate('free','This is a completely new sentence.','en','ko',c),/공개 번역/);
 });

@@ -1,4 +1,4 @@
-const VERSION='lingua-v1.1.0';
+const VERSION='lingua-v1.1.1';
 const ASSETS=['./','./index.html','./css/app.css','./css/utilities.css','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./js/app.js','./js/config.js','./js/pipeline.js','./js/handsfree.js','./js/audio.js','./js/worker-client.js','./js/services/api.js','./js/adapters/stt.js','./js/adapters/translation.js','./js/adapters/tts.js','./workers/inference.worker.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('lingua-')&&k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

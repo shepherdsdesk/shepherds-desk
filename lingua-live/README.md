@@ -1,4 +1,4 @@
-# Lingua Live v1.1.0 Hands-Free
+# Lingua Live v1.1.1 Hands-Free
 
 한국어 중심 iPhone Safari/PWA용 핸즈프리 교대형 양방향 음성 통역. 브라우저에서 직접 실행되는 정적 웹앱이며 기본 엔진에는 개발자 API 키가 필요하지 않습니다. 외부 통신 및 모델 다운로드가 필요할 수 있으며 완전 오프라인 음성 통역을 보장하지 않습니다.
 
@@ -81,7 +81,7 @@ python3 -m http.server 8080
 # 다른 터미널:
 node tests/browser.cjs
 ```
-Node 24에서 10개 단위 테스트 통과(설정, 언어 매핑, WAV, 브라우저 번역/공개 번역 제한, 폴백, TTS 전후 마이크 제어, 자동 시작과 사용자 일시정지, 화면 전환, 언어 라우팅).
+Node 24에서 11개 단위 테스트 통과(설정, 언어 매핑, WAV, 브라우저 번역/공개 번역 제한, 폴백, TTS 전후 마이크 제어, 자동 시작과 사용자 일시정지, 화면 전환, 언어 라우팅).
 JS 전체 구문 검사 통과. 브라우저 자동화 테스트는 제공 환경에 Chromium 실행 파일이 없어 실행되지 않았습니다. 실제 iPhone, Bluetooth 장치, 외부 API 및 모델 다운로드는 배포 후 기기 테스트가 필요합니다.
 
 ## 7. 참고 문서
@@ -89,3 +89,5 @@ JS 전체 구문 검사 통과. 브라우저 자동화 테스트는 제공 환�
 - Soniox Async STT: https://docs.soniox.com/stt/async/async-transcription
 - Azure short audio REST: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-speech-to-text-short
 - NLLB Transformers.js: https://huggingface.co/Xenova/nllb-200-distilled-600M
+
+첫 공개 시험판에서는 브라우저 번역 모델이 설치되어 있지 않으면 곧바로 MyMemory를 시도하며, 공개 번역이 늦거나 실패한 경우 오류를 표시합니다. 인사·감사 등 7개 내장 정형 문장은 정확히 일치할 때만 네트워크 없이 번역합니다. 일반 문장 번역을 대체하지 않습니다.
