@@ -46,3 +46,26 @@ const BUILT_IN={'Hello.':'헬로우','Thank you.':'땡큐','Please speak slowly.
 'こんにちは。':'곤니치와','ありがとうございます。':'아리가토 고자이마스','ゆっくり話してください。':'윳쿠리 하나시테 쿠다사이','助けが必要です。':'타스케가 히츠요오데스','少々お待ちください。':'쇼오쇼오 오마치 쿠다사이','トイレはどこですか？':'토이레와 도코데스카?',
 '你好。':'니하오','谢谢。':'셰셰','请慢慢说。':'칭 만만 슈어','我需要帮助。':'워 쉬야오 방주','请稍等。':'칭 샤오덩','洗手间在哪里？':'시쇼우젠 짜이 날리?'};
 export const builtInReading=(text,mine)=>mine==='ko'?BUILT_IN[text]||'':'';
+
+// How alike two sentences sound on paper (0 to 1); used to notice the user reading a suggestion aloud.
+export function similarity(a,b){
+ const pairs=s=>{const t=String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),m=new Map();for(let i=0;i<t.length-1;i++){const p=t.slice(i,i+2);m.set(p,(m.get(p)||0)+1)}return m};
+ const x=pairs(a),y=pairs(b);let same=0,total=0;for(const [p,n] of x){same+=Math.min(n,y.get(p)||0);total+=n}for(const n of y.values())total+=n;
+ return total?2*same/total:0;
+}
+// Prepares replies once the speaker pauses: newest sentence only, never while speech continues.
+export class AutoReply{
+ constructor({make,speaking,show,wait=600,pauseAfterLimit=60000}){Object.assign(this,{make,speaking,show,wait,pauseAfterLimit});this.turn=0;this.blocked=0;this.items=[];this.rowId=null}
+ heard(row){
+  if(this.items.some(x=>similarity(x.text,row.text)>=.6))return;
+  const turn=++this.turn;clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(row,turn),this.wait);
+ }
+ async run(row,turn){
+  if(turn!==this.turn||this.speaking()||Date.now()<this.blocked)return;
+  this.rowId=row.id;this.items=[];this.loading=true;this.show();
+  try{const items=await this.make(row);if(turn===this.turn)this.items=items}
+  catch(e){if(/사용량/.test(e.message))this.blocked=Date.now()+this.pauseAfterLimit}
+  if(turn===this.turn){this.loading=false;this.show()}
+ }
+ clear(){this.turn++;clearTimeout(this.timer);this.items=[];this.rowId=null;this.loading=false}
+}
