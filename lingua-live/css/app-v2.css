@@ -56,3 +56,8 @@ dialog{width:100%;max-width:680px;max-height:92dvh;margin:auto auto 0;padding:0 
 #toast{position:fixed;z-index:100;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);width:min(calc(100vw - 40px),520px);padding:14px 16px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:15px;line-height:1.45;pointer-events:none;display:none}#toast.show{display:block}
 @media(max-height:700px){:root{--gap:8px}.topbar{height:52px}.mic{min-height:56px}.empty,#app[data-view=translate] .bubble:last-child .translated,.caption p{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Replying: the Hangul reading is what gets said aloud, so it is the largest text. */
+.say{font-size:17px;font-weight:600;line-height:1.5}.actions .lead{color:var(--pine)}
+#replyHeard{padding-bottom:14px}.reply-status:not(:empty){padding:8px 0 20px;font-size:15px}.reply-item{padding:16px 0 4px;border-top:1px solid var(--line)}.reply-item .reading{font-size:24px;font-weight:700;line-height:1.4;letter-spacing:-.02em;color:var(--pine)}.reply-item .foreign{margin-top:4px;font-size:16px;line-height:1.5}.reply-item .meaning{font-size:15px;color:var(--muted);line-height:1.5}
+.reply-foot{position:sticky;bottom:calc((20px + env(safe-area-inset-bottom))*-1);background:var(--bg);border-top:1px solid var(--line);padding:12px 0 calc(20px + env(safe-area-inset-bottom));margin-bottom:calc((20px + env(safe-area-inset-bottom))*-1)}

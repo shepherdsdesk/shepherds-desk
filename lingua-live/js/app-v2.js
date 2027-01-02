@@ -2,6 +2,7 @@ import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred,isLLM,liveKey,set
 import {LiveInterpreter,testKey} from './live.js';
 import {openMic,PcmPlayer} from './live-audio.js';
 import {guessBetween} from './lang.js';
+import {suggestReplies,sayIt,builtInReading} from './reply.js';
 import {Pipeline} from './pipeline.js';
 import {installGlasses} from './glasses.js';
 import {installUpdater} from './update.js';
@@ -24,12 +25,13 @@ const bars=Array.from({length:21},()=>{const i=document.createElement('i');$('wa
 function level(n){bars.forEach((b,i)=>b.style.height=Math.max(3,Math.min(26,n*190*(.25+.75*Math.sin((i+1)*1.9)**2)))+'px')}
 function toEnd(){const s=$('stream');if($('app').dataset.view==='translate')s.scrollTop=s.scrollHeight}
 function renderLog(){const root=$('log');root.replaceChildren();if(!log.length){const el=document.createElement('div');el.className='empty';el.textContent=$('app').dataset.view==='history'?'아직 나눈 대화가 없습니다.':config.mode==='live'?'이어폰을 끼고\n통역 시작을 누르세요.':'통역 시작을 누르고\n편하게 말씀하세요.';el.style.whiteSpace='pre-line';root.append(el);return}
- for(const row of ($('app').dataset.view==='history'?log:log.slice(-12))){const el=document.createElement('article');el.className='bubble '+(row.direction==='out'?'out':'');const meta=document.createElement('div');meta.className='bubble-meta';meta.textContent=(row.direction==='out'?'나':'상대방')+' · '+LANGS[row.from]?.name+' → '+LANGS[row.to]?.name+' · '+new Date(row.time).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});const paired=document.createElement('div');paired.className='paired';const a=document.createElement('div');a.className='original';a.textContent=row.text;const b=document.createElement('div');b.className='translated';b.textContent=row.translated;paired.append(a,b);el.append(meta,paired);if(row.back){const back=document.createElement('div');back.className='back';back.textContent='역번역: '+row.back;el.append(back)}
- const actions=document.createElement('div');actions.className='actions';actions.append(button('음성 재생',async()=>{await unlock().catch(()=>{});pipe.speak(row.translated,row.to)}),button('크게 보기',()=>{displayRow=row;$('bigText').textContent=row.translated;$('present').showModal()}));el.append(actions);root.append(el)}toEnd();
+ for(const row of ($('app').dataset.view==='history'?log:log.slice(-12))){const el=document.createElement('article');el.className='bubble '+(row.direction==='out'?'out':'');const meta=document.createElement('div');meta.className='bubble-meta';meta.textContent=(row.direction==='out'?'나':'상대방')+' · '+LANGS[row.from]?.name+' → '+LANGS[row.to]?.name+' · '+new Date(row.time).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});const paired=document.createElement('div');paired.className='paired';const a=document.createElement('div');a.className='original';a.textContent=row.text;const b=document.createElement('div');b.className='translated';b.textContent=row.translated;paired.append(a,b);if(row.say){const say=document.createElement('div');say.className='say';say.textContent=row.say;paired.append(say)}el.append(meta,paired);if(row.back){const back=document.createElement('div');back.className='back';back.textContent='역번역: '+row.back;el.append(back)}
+ const actions=document.createElement('div');actions.className='actions';if(row.direction==='in'){const r=button('답하기',()=>openReply(row));r.className='lead';actions.append(r)}else if(!row.say&&row.translated!=='번역 실패'){const r=button('발음 보기',()=>addReading(row,true));r.className='lead';actions.append(r)}
+ actions.append(button('음성 재생',async()=>{await unlock().catch(()=>{});pipe.speak(row.translated,row.to)}),button('크게 보기',()=>{displayRow=row;$('bigText').textContent=row.translated;$('present').showModal()}));el.append(actions);root.append(el)}toEnd();
 }
 const ui={toast,direction:d=>{config.direction=d;showDirection(d);save()},state:setState,level,interim:t=>$('interim').textContent=t||'',running:v=>{$('mic').classList.toggle('running',v);$('micLabel').textContent=v?'통역 멈추기':'통역 시작';$('mic').setAttribute('aria-pressed',String(v))},add:r=>{log.push(r);saveLog();renderLog();showFacing(r.direction,r.translated)},caption:showCaption,mic:(label,matched)=>{if(!matched)toast('고른 마이크를 찾지 못해 '+label+'(으)로 듣습니다. 기기 화면에서 점검해 보세요.')},fatal:e=>{handsfree.pause({disable:true}).catch(()=>{});toast(e.message)},update:r=>{const i=log.findIndex(x=>x.id===r.id);if(i>=0)log[i]=r;saveLog();renderLog()}};
 // Typed or repeated sentences must not make a running live session look stopped.
-const pipe=new Pipeline(config,{...ui,state:s=>setState(s==='idle'&&live.active?'listening':s),running:v=>{if(!live.active)ui.running(v)},level:n=>{if(!live.active)level(n)}});
+const pipe=new Pipeline(config,{...ui,add:r=>{ui.add(r);if(r.direction==='out')addReading(r)},state:s=>setState(s==='idle'&&live.active?'listening':s),running:v=>{if(!live.active)ui.running(v)},level:n=>{if(!live.active)level(n)}});
 const live=new LiveInterpreter({config,ui,key:liveKey});
 // Whichever engine is selected is the one the automatic start/stop logic controls.
 const driver={get current(){return config.mode==='live'?live:pipe},get active(){return pipe.active||live.active},start(){return this.current.start()},async stop(){if(live.active)await live.stop();await pipe.stop()}};
@@ -88,6 +90,30 @@ function askConsent(then=null){afterConsent=then;if(!$('consent').open)$('consen
 function answerConsent(allow){config.remote=allow;config.remoteAsked=true;if(!allow&&config.mode==='free')handsfree.enabled=false;save();$('consent').close();const then=afterConsent;afterConsent=null;if(then)then();else if(allow&&config.mode==='free')handsfree.resume(true).catch(e=>toast(e.message))}
 $('consentYes').onclick=()=>answerConsent(true);$('consentNo').onclick=()=>answerConsent(false);$('consent').oncancel=e=>{e.preventDefault();answerConsent(false)};
 $('facingBtn').onclick=()=>{for(const [id,d] of [['facingOut','out'],['facingIn','in']])if(!$(id).textContent)$(id).textContent=log.findLast?.(r=>r.direction===d)?.translated||'';$('facing').showModal()};
+// --- replying: what to say back, and how it sounds ---
+async function addReading(row,asked=false){
+ const known=builtInReading(row.translated,config.mine);if(known){row.say=known;ui.update(row);return}
+ if(!liveKey()){if(asked)needKey();return}
+ if(row.translated==='번역 실패')return;
+ try{if(asked)toast('발음을 만드는 중입니다.');row.say=(await sayIt(liveKey(),{text:row.translated,lang:row.to,mine:config.mine})).reading;ui.update(row);if(asked)$('toast').classList.remove('show')}catch(e){if(asked)toast(e.message)}
+}
+function needKey(){if($('reply').open)$('reply').close();openLiveSetup();toast('답하기와 발음에는 Google 키가 필요합니다.')}
+let replyRow=null,replyTurn=0;
+function replyItem(x){
+ const el=document.createElement('article');el.className='reply-item';
+ for(const [c,t] of [['reading',x.reading],['foreign',x.text],['meaning',x.meaning]]){const d=document.createElement('p');d.className=c;d.textContent=t;el.append(d)}
+ const a=document.createElement('div');a.className='actions';
+ a.append(button('소리 듣기',async()=>{await unlock().catch(()=>{});pipe.speak(x.text,replyRow.from)}),button('크게 보기',()=>{displayRow={translated:x.text,to:replyRow.from};$('bigText').textContent=x.text;$('present').showModal()}));el.append(a);return el;
+}
+async function fillReply(make,{keep=false}={}){
+ const turn=++replyTurn,note=$('replyStatus');note.textContent='답을 만드는 중입니다.';if(!keep)$('replyItems').replaceChildren();
+ try{const items=await make();if(turn!==replyTurn)return;note.textContent='';$('replyItems').prepend(...items.map(replyItem));$('reply').scrollTop=0}catch(e){if(turn===replyTurn)note.textContent=e.message}
+}
+const recent=row=>log.slice(Math.max(0,log.indexOf(row)-4),Math.max(0,log.indexOf(row))).map(r=>({who:r.direction==='in'?'other person':'user',said:r.text||r.translated}));
+const loadReplies=()=>fillReply(()=>suggestReplies(liveKey(),{heard:replyRow.text||replyRow.translated,lang:replyRow.from,mine:config.mine,recent:recent(replyRow)}));
+function openReply(row){if(!liveKey()){needKey();return}replyRow=row;$('replyHeard').textContent=row.translated;$('replyInput').value='';$('reply').showModal();loadReplies()}
+$('replyAgain').onclick=loadReplies;$('reply').addEventListener('close',()=>{replyTurn++});
+$('replyForm').onsubmit=e=>{e.preventDefault();const text=$('replyInput').value.trim();if(!text)return;$('replyInput').value='';$('replyInput').blur();fillReply(async()=>[await sayIt(liveKey(),{text,lang:replyRow.from,mine:config.mine})],{keep:true})};
 // --- device check: play sound while the microphone is open, as real use does ---
 function showMicPref(){const p=read('micPref','auto');document.querySelectorAll('[data-mic-pref]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.micPref===p)))}
 document.querySelectorAll('[data-mic-pref]').forEach(b=>b.onclick=async()=>{write('micPref',b.dataset.micPref);showMicPref();$('deviceCheckStatus').textContent='마이크를 바꿨습니다. 점검을 다시 해 보세요.';$('deviceCheckAsk').hidden=true;if(live.active)await live.restartMic()});showMicPref();
@@ -170,5 +196,5 @@ let theme=read('theme','system');function applyTheme(){$('themeBtn').textContent
 applyTheme();$('themeBtn').onclick=()=>{theme=theme==='system'?'dark':theme==='dark'?'light':'system';try{write('theme',theme)}catch{}applyTheme();toast('화면 테마: '+({'system':'자동','light':'라이트','dark':'다크'}[theme]))};
 installGlasses({getConfig:()=>config,pipe,handsfree,toast,view,onBusy:b=>{glassesBusy=b},canResume:()=>!document.hidden&&!$('settings').open&&!settingsTesting});
 view('translate');
-installUpdater({version:'3.0.0',toast,canApply:()=>!driver.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
+installUpdater({version:'3.1.0',toast,canApply:()=>!driver.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
 if(config.mode==='free'&&!config.remoteAsked)askConsent();
