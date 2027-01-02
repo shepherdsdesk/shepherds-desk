@@ -24,7 +24,7 @@ say('en',{inputTranscription:{text:'예배는 열한 시에 시작합니다.'}})
 await page.click('#facingBtn');await page.waitForTimeout(6500);await shot('6-facing');assert.match(await page.locator('#facingOut').innerText(),/eleven/);await page.click('#facing [data-close]');await shot('7-talk');await fits();
 await page.click('#mic');assert.equal(await page.locator('#status').getAttribute('data-state'),'idle');const stop=heard;await page.waitForTimeout(400);assert.equal(heard,stop);
 await page.click('[data-view-target=glasses]');await page.click('#deviceCheck');await page.waitForSelector('#heardYes',{state:'visible'});await page.waitForTimeout(100);await page.screenshot({path:'/tmp/shot-8-device.png',fullPage:true});await fits();await page.click('#heardNo');assert.match(await page.locator('#deviceCheckStatus').innerText(),/이어폰·안경/);
-await page.click('#navSettings');await shot('9-settings');await page.click('#settings [data-close]');
+await page.click('#settingsBtn');await shot('9-settings');await page.click('#settings [data-close]');
 await page.reload();assert.equal(await page.locator('#modeBadge').innerText(),'동시통역');assert.equal(await page.locator('#status').getAttribute('data-state'),'idle');
 assert.deepEqual(errors,[]);console.log('PASS: consent, key check, continuous microphone, captions, typed text, conversation mode, facing view, device check, restart');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)})

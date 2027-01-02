@@ -51,7 +51,7 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
  let file,previewUrl,resultLang,aiLang,busy=false;
  const audio=$('glassesAudioStatus'),photo=$('glassesPhotoStatus'),ai=$('glassesAiStatus');
  const buttons=['glassesSpeaker','glassesMic','glassesOcr','glassesConvert','glassesRead','glassesAsk','glassesVision','glassesReadAi'];
- const fields=['glassesPhoto','glassesDevice','micDevice','micSensitivity','glassesSource','glassesTarget','glassesText','glassesQuestion','glassesTranslate','settingsBtn','navSettings','mic'];
+ const fields=['glassesPhoto','glassesDevice','micDevice','micSensitivity','glassesSource','glassesTarget','glassesText','glassesQuestion','glassesTranslate','settingsBtn','mic'];
  async function run(status,fn,{pause=false}={}){
   if(busy)return;busy=true;onBusy(true);
   const controls=[...buttons,...fields].map($).concat([...document.querySelectorAll('[data-view-target],#mine,#theirs,#swap,#incoming,#outgoing,#automatic')]);const disabled=controls.map(b=>b.disabled);controls.forEach(b=>b.disabled=true);let wasSuspended=handsfree.suspended,wasListening=handsfree.enabled;
