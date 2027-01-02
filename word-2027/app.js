@@ -86,7 +86,7 @@ const partials=new Set([3,13,20,28,29,30,34,35,45,52,53,54,58,63,71,75]);
 const $=id=>document.getElementById(id);let current=-1,last=-1;
 try {const saved=localStorage.getItem("hcc2027word");if(saved!==null&&/^\d+$/.test(saved)&&verses[Number(saved)])last=Number(saved)}catch{}
 // Each passage receives its own illustrated tile, chosen by theme.
-const artOrder=[31,24,1,2,3,4,23,6,7,15,9,10,8,11,13,12,17,20,5,19,22,14,18,16,25,26,27,28,0,21,29,30,32,40,59,34,35,41,33,44,45,37,49,43,57,48,38,47,50,46,54,61,36,56,62,39,51,42,60,55,58,53,63,52,21,29,48,27,60,49,47,42,57,33,47,38,48,44,55,45];
+const artOrder=[31,24,1,2,3,4,23,6,7,15,9,10,8,11,13,12,17,20,5,19,43,14,18,16,25,26,27,28,0,21,29,30,32,40,59,34,35,41,33,44,45,37,49,43,57,48,38,47,50,46,61,61,36,56,62,39,51,42,60,55,58,53,63,52,21,29,48,27,60,49,47,42,57,33,47,38,48,44,55,45];
 function artFor(i){const t=i<0?30:artOrder[i];return {sheet:Math.floor(t/8),col:t%4,row:Math.floor(t%8/4)}}
 function setArt(i){const a=artFor(i);$("card").classList.toggle("night",a.sheet===1&&a.col===2&&a.row===0);$("card").style.setProperty("--art","url('art/sheet"+a.sheet+".webp')");$("card").style.setProperty("--pos",(a.col*100/3)+"% "+(a.row*100)+"%")}
 function getLogo(){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>res(img);img.onerror=()=>rej(new Error("교회 로고를 불러오지 못했습니다."));img.src="art/church-logo.png"})}
