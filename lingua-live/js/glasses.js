@@ -1,7 +1,7 @@
-import {LANGS,read,write,engine,cred,local} from './config.js';
+import {LANGS,read,write,engine,cred,local,isLLM} from './config.js';
 import {translate} from './adapters/translation.js';
 import {llm,request} from './services/api.js';
-import {unlock,audioState} from './audio.js';
+import {unlock,audioState,micConstraints,micSession,rmsLevel,dbfs,classifySignal} from './audio.js';
 
 export const OCR_LANG={ko:'kor',en:'eng',ja:'jpn',zh:'chi_sim'};
 export const DEVICE_GUIDE={
@@ -49,7 +49,7 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
  let file,previewUrl,resultLang,aiLang,busy=false;
  const audio=$('glassesAudioStatus'),photo=$('glassesPhotoStatus'),ai=$('glassesAiStatus');
  const buttons=['glassesSpeaker','glassesMic','glassesOcr','glassesConvert','glassesRead','glassesAsk','glassesVision','glassesReadAi'];
- const fields=['glassesPhoto','glassesDevice','glassesSource','glassesTarget','glassesText','glassesQuestion','glassesTranslate','settingsBtn','navSettings','mic'];
+ const fields=['glassesPhoto','glassesDevice','micDevice','micSensitivity','glassesSource','glassesTarget','glassesText','glassesQuestion','glassesTranslate','settingsBtn','navSettings','mic'];
  async function run(status,fn,{pause=false}={}){
   if(busy)return;busy=true;onBusy(true);
   const controls=[...buttons,...fields].map($).concat([...document.querySelectorAll('[data-view-target],#mine,#theirs,#swap,#incoming,#outgoing,#automatic')]);const disabled=controls.map(b=>b.disabled);controls.forEach(b=>b.disabled=true);let wasSuspended=handsfree.suspended,wasListening=handsfree.enabled;
@@ -61,6 +61,16 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
  const guide=()=>$('glassesGuide').textContent=DEVICE_GUIDE[device.value];guide();device.onchange=()=>{guide();try{write('glassesDevice',device.value)}catch{}};
  for(const id of ['glassesSource','glassesTarget'])$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));
  $('glassesSource').value=getConfig().theirs;$('glassesTarget').value=getConfig().mine;
+ const mic=$('micDevice'),sensitivity=$('micSensitivity');
+ async function listMics(){
+  try{const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default');
+   const selected=read('micDevice','');mic.replaceChildren(new Option('iOS 자동 선택',''),...devices.map((d,i)=>new Option(d.label||'마이크 '+(i+1),d.deviceId)));
+   if(selected&&!devices.some(d=>d.deviceId===selected))mic.append(new Option('이전 선택 (현재 미확인)',selected));mic.value=selected;
+  }catch{}
+ }
+ listMics();navigator.mediaDevices?.addEventListener?.('devicechange',listMics);
+ mic.onchange=()=>{try{write('micDevice',mic.value)}catch{}toast('마이크 선택 저장 · Whisper/개인 STT의 다음 입력부터 적용')};
+ sensitivity.value=read('micSensitivity','normal');sensitivity.onchange=()=>{try{write('micSensitivity',sensitivity.value)}catch{}toast('감도 저장 · Whisper/개인 STT의 다음 입력부터 적용')};
  $('glassesTranslate').onclick=()=>view('translate');
  $('glassesSpeaker').onclick=()=>run(audio,async()=>{
   audio.textContent='재생 중 · 안경 또는 이어폰에서 들리는지 확인하세요.';
@@ -70,18 +80,18 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
  },{pause:true});
  $('glassesMic').onclick=()=>run(audio,async()=>{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('이 브라우저는 마이크 입력을 지원하지 않습니다.');
-  let stream,source,analyser,peak=0;const stop=s=>s?.getTracks().forEach(t=>t.stop());const hide=()=>stop(stream);
+  let stream,source,analyser,zero,peak=0,frames=0;const stop=s=>s?.getTracks().forEach(t=>t.stop());const hide=()=>stop(stream);
   try{
    audio.textContent='마이크 권한을 허용해 주세요.';
-   stream=await timeout(navigator.mediaDevices.getUserMedia({audio:true,video:false}),25000,'마이크 권한 요청 시간 초과',stop);
+   micSession(true);stream=await timeout(navigator.mediaDevices.getUserMedia(micConstraints(read('micDevice',''))),25000,'마이크 권한 요청 시간 초과',stop);
    if(document.hidden)throw Error('앱을 열어 둔 상태에서 다시 테스트하세요.');
    window.addEventListener('pagehide',hide);document.addEventListener('visibilitychange',hideWhenHidden);
    await unlock();const ctx=audioState.context;if(!ctx)throw Error('오디오 분석 미지원');
-   source=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=1024;source.connect(analyser);
-   const data=new Float32Array(analyser.fftSize);audio.textContent='3초 동안 안경을 착용하고 말씀해 주세요.';
-   for(let i=0;i<30;i++){if(document.hidden)throw Error('테스트가 중단되었습니다.');analyser.getFloatTimeDomainData(data);const rms=Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length);peak=Math.max(peak,rms);$('glassesMeter').value=Math.min(1,rms*8);await new Promise(r=>setTimeout(r,100))}
-   audio.textContent=(peak>.012?'음성 신호 감지':'음성 신호가 약합니다')+' · '+(stream.getAudioTracks()[0]?.label||'iOS 기본 마이크')+' · 기기 마이크 여부는 직접 확인하세요.';
-  }finally{source?.disconnect();analyser?.disconnect();stop(stream);$('glassesMeter').value=0;window.removeEventListener('pagehide',hide);document.removeEventListener('visibilitychange',hideWhenHidden)}
+   source=ctx.createMediaStreamSource(stream);analyser=ctx.createAnalyser();analyser.fftSize=1024;source.connect(analyser);zero=ctx.createGain();zero.gain.value=0;analyser.connect(zero);zero.connect(ctx.destination);await listMics();
+   const data=new Float32Array(analyser.fftSize);audio.textContent='5초 동안 평소 음량으로 말씀해 주세요.';
+   for(let i=0;i<50;i++){if(document.hidden)throw Error('테스트가 중단되었습니다.');analyser.getFloatTimeDomainData(data);const rms=rmsLevel(data);peak=Math.max(peak,rms);if(rms>.0015)frames++;$('glassesMeter').value=Math.max(0,Math.min(1,(dbfs(rms)+65)/55));$('glassesLevel').textContent=dbfs(rms)+' dBFS';await new Promise(r=>setTimeout(r,100))}
+   audio.textContent=classifySignal(peak)+' · 최고 '+dbfs(peak)+' dBFS · '+(stream.getAudioTracks()[0]?.label||'시스템 기본 입력')+' · '+(frames>0?'입력 신호 검출 (음성 인식 여부는 통역 화면에서 확인)':'기기 연결 및 권한을 확인하세요.');
+  }finally{source?.disconnect();analyser?.disconnect();zero?.disconnect();stop(stream);micSession(false);$('glassesMeter').value=0;window.removeEventListener('pagehide',hide);document.removeEventListener('visibilitychange',hideWhenHidden)}
   function hideWhenHidden(){if(document.hidden)hide()}
  },{pause:true});
  $('glassesPhoto').onchange=()=>{
@@ -103,7 +113,7 @@ export function installGlasses({getConfig,pipe,handsfree,toast,view,onBusy,canRe
  $('glassesAsk').onclick=()=>ask(false);$('glassesVision').onclick=()=>ask(true);
  function ask(vision){return run(ai,async()=>{
   const c=getConfig(),p=engine(c,'translation'),k=cred(c,'translation',p),q=$('glassesQuestion').value.trim();
-  if(c.mode!=='api'||local('translation',p)||!k.key)throw Error('설정에서 개인 번역 API와 키를 저장하세요.');
+  if(c.mode!=='api'||!isLLM(p)||!k.key)throw Error('설정에서 Gemini, Claude 또는 OpenAI API와 키를 저장하세요.');
   if(vision&&p!=='gemini')throw Error('사진 분석은 Gemini 번역 API를 선택해야 합니다.');
   if(vision&&!file)throw Error('사진을 먼저 선택하세요.');
   if(!q&&!vision)throw Error('질문을 입력하세요.');

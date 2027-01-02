@@ -1,4 +1,4 @@
-# Lingua Live v2.1.0 Hands-Free
+# Lingua Live v2.2.0 Hands-Free
 
 한국어 중심 iPhone Safari/PWA용 핸즈프리 교대형 양방향 음성 통역. 브라우저에서 직접 실행되는 정적 웹앱이며 기본 엔진에는 개발자 API 키가 필요하지 않습니다. 외부 통신 및 모델 다운로드가 필요할 수 있으며 완전 오프라인 음성 통역을 보장하지 않습니다.
 
@@ -110,3 +110,7 @@ JS 전체 구문 검사 통과. 브라우저 자동화 테스트는 제공 환�
 ### 2.1 음성 출력 및 인식 개선
 양쪽 번역 자동 음성 출력이 기본값으로 변경됩니다. 메인 화면에서 즉시 끌 수 있습니다. 처음 화면을 터치하면 Safari의 음성 합성 활성화를 시도하며, 소리 확인 버튼으로 실제 재생을 점검합니다. PCM 기반 인식 엔진에 대해서는 약한 발화 감지 및 주변 잡음 기반 문장 구분을 조절했습니다. Web Speech 자체 인식 기능이나 iOS Bluetooth 라우팅을 변경하는 기능은 아닙니다.
 향후 실시간 스트리밍 엔진 후보: WhisperLiveKit (Apache-2.0 서버), whisper.cpp (MIT, Apple Silicon/iOS 네이티브), MentraOS LiveTranslationOnSmartGlasses (Mentra 전용). 별도 서버 또는 네이티브 앱이 필요하므로 현재 배포에서는 이 엔진을 연결하지 않았습니다.
+
+## 2.2 Google Cloud 및 마이크
+Google Cloud Translation Basic (NMT)을 개인 API 번역 엔진에 추가. Google Cloud 프로젝트에서 Cloud Translation API를 활성화하고 결제 계정과 제한된 API 키를 설정해야 합니다. 월 50만 자 크레딧 이후 과금됩니다. Google Cloud는 대화 요약/AI 질문을 지원하는 LLM과 별개입니다. Apple Translation framework는 Safari PWA에서 직접 호출할 수 없으므로 네이티브 앱 후보입니다.
+안경 탭 마이크 점검은 5초, dBFS 레벨과 시스템이 공개한 입력 이름을 표시합니다. Web AudioSession 지원 브라우저에서 녹음용 세션을 요청하며, 마이크 목록/선택은 브라우저 노출 범위 안에서만 동작합니다. PCM STT (Whisper/개인 API)의 마이크 선택 및 감도 옵션과 최대 4배의 정규화가 추가됐습니다. Web Speech 자체는 지정 마이크/감도 적용이 불가능합니다. iOS가 출력 경로를 결정합니다.

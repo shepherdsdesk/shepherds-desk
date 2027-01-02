@@ -1,5 +1,5 @@
 import {LANGS,cred} from '../config.js';
-import {request,llm} from '../services/api.js';
+import {request,llm,requireKey} from '../services/api.js';
 import {infer} from '../worker-client.js';
 const browserCache=new Map();
 function deadline(p,ms){let timer;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('번역 응답 시간 초과')),ms)})]).finally(()=>clearTimeout(timer))}
@@ -17,6 +17,16 @@ const norm=s=>String(s).toLowerCase().trim().replace(/[\s,.!?，。！？、]/g,
 export const offlinePhrase=(text,from,to)=>common.find(r=>norm(r[from])===norm(text))?.[to];
 export async function translate(provider,text,from,to,config,progress=()=>{}){
  if(from===to)return text;
+ if(provider==='google'){
+ const c=cred(config,'translation',provider);requireKey(c);
+ const lang=l=>l==='zh'?'zh-CN':l;
+ const response=await request('https://translation.googleapis.com/language/translate/v2',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify({q:text,source:lang(from),target:lang(to),format:'text',model:'nmt'})});
+ const result=(await response.json()).data?.translations?.[0]?.translatedText;
+ if(typeof result!=='string'||!result.trim())throw Error('Google 번역 결과 없음');
+ // Google may return HTML entities; decode in a detached textarea, never render as markup.
+ if(typeof document!=='undefined'){const area=document.createElement('textarea');area.innerHTML=result.replace(/</g,'&lt;');return area.value}
+ return result;
+ }
  if(provider==='nllb')return infer('nllb',{model:cred(config,'translation',provider).model,text,src:LANGS[from].nllb,tgt:LANGS[to].nllb},progress);
  if(provider==='free'){
  const phrase=offlinePhrase(text,from,to);if(phrase){progress('내장 오프라인 문장');return phrase}

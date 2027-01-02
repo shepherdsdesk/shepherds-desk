@@ -1,4 +1,4 @@
-const VERSION='lingua-v2.1.0';
+const VERSION='lingua-v2.2.0';
 const ASSETS=['./','./index.html','./css/app-v2.css','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./js/app-v2.js','./js/update.js','./js/glasses.js','./js/config.js','./js/pipeline.js','./js/handsfree.js','./js/audio.js','./js/worker-client.js','./js/services/api.js','./js/adapters/stt.js','./js/adapters/translation.js','./js/adapters/tts.js','./workers/inference.worker.js'];
 // A downloaded update must wait until the app explicitly permits activation.
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'}))))));

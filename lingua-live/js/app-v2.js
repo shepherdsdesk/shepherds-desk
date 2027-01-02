@@ -1,4 +1,4 @@
-import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred} from './config.js';
+import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred,isLLM} from './config.js';
 import {Pipeline} from './pipeline.js';
 import {installGlasses} from './glasses.js';
 import {installUpdater} from './update.js';
@@ -25,7 +25,7 @@ const ui={toast,direction:d=>{config.direction=d;showDirection(d);save()},state:
 const pipe=new Pipeline(config,ui);
 const handsfree=new HandsFree({pipeline:pipe,unlock,visible:()=>!document.hidden,ready:()=>!$('settings').open&&!settingsTesting&&!glassesBusy,onState:setState,onWake:()=>keepAwake?lock(true):undefined,onRelease:async()=>{await wake?.release().catch(()=>{});$('wakeBtn').setAttribute('aria-pressed','false')}});handsfree.enabled=config.autoListen;
 let firstGesture=false;
-function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('modeBadge').textContent=config.mode==='free'?'무료 모드':'개인 API';$('summary').disabled=config.mode!=='api'||local('translation',engine(config,'translation'));renderPhrases();showOutput()}
+function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('modeBadge').textContent=config.mode==='free'?'무료 모드':'개인 API';$('summary').disabled=config.mode!=='api'||!isLLM(engine(config,'translation'));renderPhrases();showOutput()}
 function renderPhrases(){$('tiles').replaceChildren(...config.phrases.map(t=>button(t,async()=>{await unlock().catch(()=>{});pipe.submit(t,'out',{auto:true})})))}
 function showOutput(){$('outputBoth').setAttribute('aria-pressed',String(config.autoSpeakOut));$('outputBoth').textContent=config.autoSpeakOut?'양쪽 번역 음성 자동 재생':'상대방 말만 자동 재생'}
 $('outputBoth').onclick=()=>{config.autoSpeakOut=!config.autoSpeakOut;save();showOutput();toast(config.autoSpeakOut?'내 말과 상대방 말의 번역을 모두 재생합니다.':'상대방 말만 자동 재생합니다.')};
@@ -79,7 +79,8 @@ function renderSettings(){
  const label=document.createElement('label');label.textContent='API 키';const row=document.createElement('div');row.className='keyrow';const input=document.createElement('input');input.type='password';input.value=c.key;input.autocomplete='off';input.oninput=()=>c.key=input.value;const show=button('보기',()=>{input.type=input.type==='password'?'text':'password';show.textContent=input.type==='password'?'보기':'숨기기'});row.append(input,show,button('삭제',()=>{c.key='';input.value='';// Persist deletion immediately, even if modal is closed.
  if(config.credentials[key]){config.credentials[key].key='';save()}toast('API 키를 삭제했습니다.')}));label.append(row);box.append(label);
  }
- if(c.model||!local(stage,p))field('모델명',c.model,v=>c.model=v);
+ if(p==='google') {const note=document.createElement('p');note.className='muted';note.textContent='Google Cloud Translation API Basic 키가 필요합니다. 월 50만 자 무료 크레딧 이후 과금되며, API 사용량 제한과 키 제한을 설정하세요.';box.append(note)}
+ if(p!=='google'&&(c.model||!local(stage,p)))field('모델명',c.model,v=>c.model=v);
  if(p==='azure')field('Azure 리전',c.region,v=>c.region=v);
  if(stage==='tts'&&!local(stage,p))field(p==='elevenlabs'?'음성 ID':'음성 이름 (선택)',c.voice,v=>c.voice=v);
  const testRow=document.createElement('div');testRow.className='testRow';const output=document.createElement('span');output.className='testResult';const test=button('연결 테스트',async()=>{if(settingsTesting)return;settingsTesting=true;test.disabled=true;output.textContent='테스트 중…';const start=performance.now();try{draft.remote=$('remote').checked;await testEngine(stage,p,draft,output);output.textContent='성공 · '+Math.round(performance.now()-start)+' ms'}catch(e){output.textContent='실패 · '+Math.round(performance.now()-start)+' ms · '+e.message}finally{test.disabled=false;settingsTesting=false;if(!$('settings').open&&!document.hidden)handsfree.unsuspend().catch(()=>{})}});testRow.append(test,output);box.append(testRow);root.append(box)
@@ -108,4 +109,4 @@ let theme=read('theme','system');function applyTheme(){if(theme==='system')delet
 applyTheme();$('themeBtn').onclick=()=>{theme=theme==='system'?'dark':theme==='dark'?'light':'system';try{write('theme',theme)}catch{}applyTheme();toast('화면 테마: '+({'system':'자동','light':'라이트','dark':'다크'}[theme]))};
 installGlasses({getConfig:()=>config,pipe,handsfree,toast,view,onBusy:b=>{glassesBusy=b},canResume:()=>!document.hidden&&!$('settings').open&&!settingsTesting});
 view('translate');
-installUpdater({version:'2.1.0',toast,canApply:()=>!pipe.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
+installUpdater({version:'2.2.0',toast,canApply:()=>!pipe.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
