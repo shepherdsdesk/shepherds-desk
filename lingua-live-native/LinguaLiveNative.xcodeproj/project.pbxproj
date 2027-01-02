@@ -1,0 +1,42 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		17145F23D5B0192EED462D00 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LinguaLiveApp.swift"; sourceTree = "<group>"; };
+		AE0061F23CED3BDC3CFD1EB0 = { isa = PBXBuildFile; fileRef = 17145F23D5B0192EED462D00; };
+		8BF4A28E43F6CF370D3EE1C2 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models.swift"; sourceTree = "<group>"; };
+		C14A62C637838149602B73C8 = { isa = PBXBuildFile; fileRef = 8BF4A28E43F6CF370D3EE1C2; };
+		9C6D00B5F9FCBC0D3DF6553C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioCapture.swift"; sourceTree = "<group>"; };
+		A15983CCB5AB2AD99C9E1310 = { isa = PBXBuildFile; fileRef = 9C6D00B5F9FCBC0D3DF6553C; };
+		7CFD001CAC15452BA17CD589 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Engines.swift"; sourceTree = "<group>"; };
+		34B7D4D1688B631CBE3F3638 = { isa = PBXBuildFile; fileRef = 7CFD001CAC15452BA17CD589; };
+		11064DB22A09ED1E312F34DE = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Interpreter.swift"; sourceTree = "<group>"; };
+		A5737389111F7108A4D12899 = { isa = PBXBuildFile; fileRef = 11064DB22A09ED1E312F34DE; };
+		5BD127711BCA2662AC0AB15D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MainView.swift"; sourceTree = "<group>"; };
+		90C28A20AFABB35A5A2A36D0 = { isa = PBXBuildFile; fileRef = 5BD127711BCA2662AC0AB15D; };
+		28AAD1477D5182D66D4B03B3 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		EBAAC2BCA023110D976A4EBE = { isa = PBXBuildFile; fileRef = 28AAD1477D5182D66D4B03B3; };
+		7B594B6DB375E1BF3F23CDD6 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		38A007151ABE87CC01A5B6E9 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LinguaLiveNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		582681C2EAE02B3F3D399C0C = { isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift.git"; requirement = { kind = exactVersion; version = 1.0.0; }; };
+		DE58E2B17C19600779694943 = { isa = XCSwiftPackageProductDependency; package = 582681C2EAE02B3F3D399C0C; productName = WhisperKit; };
+		3C67DB880443D2F0FF180657 = { isa = PBXBuildFile; productRef = DE58E2B17C19600779694943; };
+		BCE16DD0260827ECF338C787 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AE0061F23CED3BDC3CFD1EB0, C14A62C637838149602B73C8, A15983CCB5AB2AD99C9E1310, 34B7D4D1688B631CBE3F3638, A5737389111F7108A4D12899, 90C28A20AFABB35A5A2A36D0,); runOnlyForDeploymentPostprocessing = 0; };
+		0189424A5A60FED329FA868E = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (EBAAC2BCA023110D976A4EBE,); runOnlyForDeploymentPostprocessing = 0; };
+		7561BFB015D8F536760CB671 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (3C67DB880443D2F0FF180657,); runOnlyForDeploymentPostprocessing = 0; };
+		500A096B8A0044C96F4B0E55 = { isa = PBXGroup; children = (17145F23D5B0192EED462D00, 8BF4A28E43F6CF370D3EE1C2, 9C6D00B5F9FCBC0D3DF6553C, 7CFD001CAC15452BA17CD589, 11064DB22A09ED1E312F34DE, 5BD127711BCA2662AC0AB15D, 28AAD1477D5182D66D4B03B3, 7B594B6DB375E1BF3F23CDD6,); path = LinguaLiveNative; sourceTree = "<group>"; };
+		5015CD1BF7713BE910007C79 = { isa = PBXGroup; children = (38A007151ABE87CC01A5B6E9,); name = Products; sourceTree = "<group>"; };
+		7FEFA489E25E19BEF8A8A2A9 = { isa = PBXGroup; children = (500A096B8A0044C96F4B0E55, 5015CD1BF7713BE910007C79,); sourceTree = "<group>"; };
+		CACD8F8D7E01D03300A42FA5 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; }; name = Debug; };
+		B2C3C6A624C4C8479FDD1FBF = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; name = Release; };
+		1BA2A0D92BE8C4CB7BC99606 = { isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 3.0.0; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = LinguaLiveNative/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = kr.shepherdsdesk.lingualive.native; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; SWIFT_STRICT_CONCURRENCY = minimal; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		60BA48D99B3C23F8993C3458 = { isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 3.0.0; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = LinguaLiveNative/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = kr.shepherdsdesk.lingualive.native; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; SWIFT_STRICT_CONCURRENCY = minimal; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+		FA52021448A4AC7DE6CD200E = { isa = XCConfigurationList; buildConfigurations = (CACD8F8D7E01D03300A42FA5, B2C3C6A624C4C8479FDD1FBF,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		20BA35986C8D108192A74E6F = { isa = XCConfigurationList; buildConfigurations = (1BA2A0D92BE8C4CB7BC99606, 60BA48D99B3C23F8993C3458,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0E8A3AD980EC179856012B7E = { isa = PBXNativeTarget; buildConfigurationList = 20BA35986C8D108192A74E6F; buildPhases = (BCE16DD0260827ECF338C787, 7561BFB015D8F536760CB671, 0189424A5A60FED329FA868E,); buildRules = (); dependencies = (); name = LinguaLiveNative; packageProductDependencies = (DE58E2B17C19600779694943,); productName = LinguaLiveNative; productReference = 38A007151ABE87CC01A5B6E9; productType = "com.apple.product-type.application"; };
+		98F54143AB4E86B28C3AFEE0 = { isa = PBXProject; attributes = { LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { 0E8A3AD980EC179856012B7E = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = FA52021448A4AC7DE6CD200E; compatibilityVersion = "Xcode 14.0"; developmentRegion = ko; hasScannedForEncodings = 0; knownRegions = (ko, en, Base); mainGroup = 7FEFA489E25E19BEF8A8A2A9; packageReferences = (582681C2EAE02B3F3D399C0C,); productRefGroup = 5015CD1BF7713BE910007C79; projectDirPath = ""; projectRoot = ""; targets = (0E8A3AD980EC179856012B7E,); };
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0;
+}
