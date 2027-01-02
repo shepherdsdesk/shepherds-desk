@@ -1,0 +1,91 @@
+# Lingua Live v1.1.0 Hands-Free
+
+한국어 중심 iPhone Safari/PWA용 핸즈프리 교대형 양방향 음성 통역. 브라우저에서 직접 실행되는 정적 웹앱이며 기본 엔진에는 개발자 API 키가 필요하지 않습니다. 외부 통신 및 모델 다운로드가 필요할 수 있으며 완전 오프라인 음성 통역을 보장하지 않습니다.
+
+## 1. 실행
+압축 해제 후 터미널에서:
+```sh
+cd lingua-live
+python3 -m http.server 8080
+```
+Mac Safari 또는 Chrome에서 http://localhost:8080 을 엽니다. localhost는 개발용 보안 컨텍스트입니다. 파일을 더블 클릭하여 file://로 열지 마세요.
+
+### iPhone 설치
+GitHub에 새 저장소를 만들고 이 폴더 내부 전체 파일을 업로드합니다. Settings → Pages → Deploy from a branch → main / (root) → Save. 발급된 HTTPS 주소를 iPhone Safari에서 열고 공유 메뉴 → 홈 화면에 추가를 선택합니다. 파일 수정 시 sw.js VERSION을 변경합니다. 시험판 배포 경로: https://shepherdsdesk.github.io/shepherds-desk/lingua-live/ 기존 배포 파일이 있다면 폴더 내부 파일 전체를 교체하고 Safari를 재실행하세요. 기존 키/기록은 같은 출처의 localStorage에서 유지됩니다.
+
+### Tailwind
+즉시 실행을 위해 app.css 디자인과 utilities.css 로컬 유틸리티를 포함했습니다. CDN 없이 앱 셸이 실행됩니다. 실제 Tailwind CLI로 유틸리티를 다시 빌드하려면 인터넷이 가능한 개발환경에서:
+```sh
+npm install
+npm run build:css
+```
+Tailwind 설정/입력은 tailwind.config.cjs 및 css/tailwind.css입니다. 핵심 화면 스타일은 app.css에 있습니다.
+
+## 2. 사용법
+1. iPhone 설정 → Bluetooth에서 오픈닷원 820 프로 또는 MT9 안경을 연결하고 통화/미디어 오디오가 해당 장치로 나오는지 확인합니다.
+2. 앱을 열고 내 언어/상대방 언어를 지정합니다.
+3. 앱을 열면 자동 듣기를 시도합니다. 최초 iOS 마이크 허용 또는 오디오 활성화가 필요하면 한 번만 화면을 터치하거나 자동 듣기 다시 연결을 누르세요. 상대방 → 나: 상대방 발언 인식 후 번역을 자동 음성 출력하고 자동 재인식합니다.
+4. 나 → 상대방: 번역문을 상대에게 보여주고, 크게 보기로 전체 화면을 열거나 재생 버튼을 누릅니다. 역번역은 내 발언에 한해 표시됩니다.
+5. 대화가 끝나면 자동 통역 일시정지 및 TXT 저장을 사용합니다. 수동으로 일시정지한 상태는 창을 전환해도 재개하지 않습니다.
+6. 자동 양방향은 개인 API STT Soniox 또는 OpenAI whisper-1 선택 후 누르면 사용합니다. 두 언어를 지정해 두면 API가 감지한 발화 언어에 따라 번역 방향을 결정합니다. 불명확하거나 선택하지 않은 언어는 다시 발화하도록 안내합니다. 내 말까지 자동 재생하려면 설정에서 내 말도 자동 음성 재생을 활성화합니다. 무료 Web Speech는 지정 언어의 연속 자동 듣기이며 자동 언어 판별을 지원하지 않습니다.
+7. 설정의 모드 전환 및 3개 엔진을 원하는 조합으로 지정합니다. 키/모델/리전/음성 ID는 제공자 콘솔에서 확인합니다.
+
+## 3. 모듈 계약
+- js/config.js: LANGS, PROVIDERS, FREE, engine(config,stage), cred(config,stage,provider); localStorage 설정/기록.
+- js/adapters/stt.js: createSTT(provider,config) → { start({lang,onFinal,onInterim,onLevel,onError,onStatus}), stop() }; transcribe(provider, Float32Array, lang, config, progress)
+- js/adapters/translation.js: translate(provider,text,from,to,config,progress) → Promise<string>.
+- js/adapters/tts.js: synth(provider,text,lang,config) → Promise<void> (재생 완료까지); synthBlob → Blob.
+- js/audio.js: 마이크 PCM 캡처, RMS, 리샘플링, WAV 인코딩, 첫 터치 오디오 컨텍스트 활성화, 음성 재생.
+- js/handsfree.js: 앱 진입·권한·화면 전환에 따라 자동 마이크 시작과 일시정지, 언어 감지 결과의 방향 라우팅.
+- js/pipeline.js: 입력/번역/재생 큐 직렬화, pause → output → resume, STT 오류 시 무료 STT로 전환, 번역/TTS 단계별 무료 폴백.
+- js/services/api.js: request, llm, transport. 프록시 도입 시 이 모듈의 request를 변경하며 서버에서 제공자별 키를 보관합니다. proxyBase는 인증 및 허용 목록을 갖춘 별도의 서버 구현을 위한 연결 지점이지 동작하는 프록시 서버가 아닙니다.
+- js/worker-client.js + workers/inference.worker.js: 작업별 별도 Worker와 캐시, q8 WASM 추론, 진행률/타임아웃.
+- PWA manifest, 아이콘, service worker: 앱 셸 오프라인 캐시. API 데이터/키는 캐시에 넣지 않습니다.
+
+## 4. 엔진별 세부 동작
+| 단계 | 엔진 | 방식 |
+|---|---|---|
+| STT | Web Speech | 연속 인식 시도, 지원 시 중간 텍스트, onend 자동 재시작 |
+| STT | Whisper-tiny | PCM 16kHz, 음성 구간별 Worker 추론 |
+| STT | Soniox | 파일 업로드 → 비동기 작업 생성 → 완료 폴링 → 결과 및 임시 파일 삭제 시도 |
+| STT | OpenAI | Whisper 오디오 전사 REST |
+| STT | Azure | 단문 WAV REST (model 입력은 conversation 등 인식 경로) |
+| 번역 | 무료 기본 | Translator API 우선, 미지원/실패 시 MyMemory 공개 엔드포인트 |
+| 번역 | NLLB | 4개 언어 코드 매핑, Worker에서 q8 모델 추론 및 브라우저 캐시 |
+| 번역 | Gemini / Claude / GPT | LLM API 요청, 선택 프리셋·용어집 반영 |
+| TTS | 기기 내장 | SpeechSynthesis, 언어별 로컬 음성 우선 |
+| TTS | Azure / OpenAI / ElevenLabs | API에서 오디오 Blob 수신, Web Audio 또는 HTMLAudio 재생 |
+
+Web Speech는 브라우저의 음성 인식 서비스에 의존할 수 있어 네트워크가 필요합니다. 인식 실패 시 직접 입력을 이용할 수 있습니다. 브라우저 Translator API가 없으면 기본 모드는 MyMemory로 넘어가며, 공개 번역을 설정에서 해제할 수 있습니다. 무키 모드는 과금 API를 자동 호출하지 않습니다. 공개 서비스 이용량 제한, 오류, 번역 품질 편차가 있을 수 있습니다. LLM 외에는 프리셋/용어집의 의미 기반 반영을 보장하지 않습니다.
+
+Cloud/Whisper STT는 발화 종료(약 0.75초 무음) 또는 최대 12초 단위의 구간 처리입니다. 클라우드용 STT는 토큰 스트리밍이 아니며 Soniox 비동기 방식은 실시간 대화에 다소 느릴 수 있습니다. STT 실패 시 이후 발화가 무료 인식기로 전환되며 실패한 녹음의 내용이 자동으로 보존되지는 않습니다. LLM 및 TTS 실패는 해당 발화에서 무료 엔진으로 재시도합니다.
+
+## 5. iOS 제한/보안
+- HTTPS 필수. Safari/홈 화면 PWA, iOS 버전에 따라 Web Speech 동작이 달라질 수 있습니다. 권한이 차단되면 Safari 설정을 확인하세요.
+- Bluetooth 입출력 장치를 웹이 임의 선택하거나 상대/내 음성을 두 장치에 강제 분리할 수 없습니다. 실제 오디오 라우팅은 iOS에 맡깁니다. 마이크/이어폰/안경 동시 사용, 프로파일 및 음질은 하드웨어에 따라 다릅니다.
+- 화면 유지 기능은 가능한 경우 Wake Lock API을 사용합니다. 화면을 끄거나 앱을 벗어나면 통역이 중단되며, 화면을 다시 열면 자동 듣기가 활성 상태였을 때 재연결을 시도합니다. 일시정지 선택 후에는 자동 재개하지 않습니다. 화면 잠금 또는 백그라운드에서 계속 듣는 기능은 지원하지 않습니다.
+- Web Speech 파형은 소리 이벤트 기반 인식 상태 표시이며 실제 RMS는 Whisper/클라우드 PCM 캡처 시 제공됩니다.
+- TTS 동안 인식을 중단하고 재생 완료 후 자동으로 재개합니다. 첫 번 터치에서 오디오 컨텍스트 잠금 해제를 시도하지만 iOS가 재생을 차단하면 음성 재생 버튼을 직접 눌러주세요.
+- 최초 Whisper/NLLB 실행 시 Hugging Face와 CDN에 접근하고 모델을 다운로드합니다. 캐시 삭제/저장 쿼터/메모리 부족으로 재다운로드 또는 실패할 수 있습니다. NLLB 모델은 CC BY-NC 4.0 라이선스이므로 비상업 용도만 사용하세요.
+- 키는 localStorage 평문 저장이며 비밀번호 마스킹은 암호화가 아닙니다. API 키가 실제 네트워크 요청에 노출될 수 있습니다. 공개 배포에는 서버 프록시 방식이 권장됩니다. CORS 정책상 브라우저 직통 연결이 막힐 수 있습니다. 호출은 각 계정의 비용/쿼터에 포함될 수 있습니다. 연결 테스트 역시 실제 요청(음성 생성 또는 인식)을 수행할 수 있습니다.
+- 대화 및 원문은 기기 내에 저장되고 공개 번역/LLM/STT를 사용하면 해당 제공자에게 전송됩니다. 환자 정보, 비공개 목양 내용 등 민감한 대화는 승인된 서비스 없이 전송하지 마세요.
+- 개인 API의 모델명/음성은 제공자 정책에 따라 바뀔 수 있습니다. 실제 키가 없으므로 3자 API 정상 응답은 검증되지 않았습니다.
+
+## 6. 검증
+```sh
+npm test
+# 별도 브라우저 테스트 (개발 환경에서):
+npm install --no-save playwright
+npx playwright install chromium
+python3 -m http.server 8080
+# 다른 터미널:
+node tests/browser.cjs
+```
+Node 24에서 10개 단위 테스트 통과(설정, 언어 매핑, WAV, 브라우저 번역/공개 번역 제한, 폴백, TTS 전후 마이크 제어, 자동 시작과 사용자 일시정지, 화면 전환, 언어 라우팅).
+JS 전체 구문 검사 통과. 브라우저 자동화 테스트는 제공 환경에 Chromium 실행 파일이 없어 실행되지 않았습니다. 실제 iPhone, Bluetooth 장치, 외부 API 및 모델 다운로드는 배포 후 기기 테스트가 필요합니다.
+
+## 7. 참고 문서
+- MDN SpeechRecognition: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+- Soniox Async STT: https://docs.soniox.com/stt/async/async-transcription
+- Azure short audio REST: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-speech-to-text-short
+- NLLB Transformers.js: https://huggingface.co/Xenova/nllb-200-distilled-600M
