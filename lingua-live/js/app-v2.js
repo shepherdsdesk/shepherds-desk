@@ -1,14 +1,15 @@
 import {LANGS,PROVIDERS,FREE,local,load,write,read,engine,cred} from './config.js';
 import {Pipeline} from './pipeline.js';
+import {installGlasses} from './glasses.js';
 import {installUpdater} from './update.js';
 import {HandsFree,supportsAutoLanguage} from './handsfree.js';
 import {unlock,stopAudio} from './audio.js';
 import {translate} from './adapters/translation.js';
-import {synth, synthBlob} from './adapters/tts.js';
+import {synth, synthBlob, primeNativeSpeech} from './adapters/tts.js';
 import {transcribe,webAvailable,createSTT} from './adapters/stt.js';
 import {llm,request,bearer} from './services/api.js';
 const $=id=>document.getElementById(id);
-let config=load(),log=read('log',[]),draft,editorKind,displayRow,wake,keepAwake=true,timer,settingsTesting=false;
+let config=load(),log=read('log',[]),draft,editorKind,displayRow,wake,keepAwake=true,timer,settingsTesting=false,glassesBusy=false;
 function save(){try{write('config',config)}catch{toast('설정 저장 공간이 부족합니다.')}}
 function saveLog(){try{write('log',log)}catch{toast('기록 저장 공간이 부족합니다. TXT로 내보내세요.')}}
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),6000)}
@@ -22,17 +23,20 @@ function renderLog(){const root=$('log');root.replaceChildren();if(!log.length){
 }
 const ui={toast,direction:d=>{config.direction=d;showDirection(d);save()},state:setState,level,interim:t=>$('interim').textContent=t||'',running:v=>{$('mic').classList.toggle('running',v);$('mic').textContent=v?'Ⅱ  일시정지':'다시 연결하기';$('mic').setAttribute('aria-label',v?'자동 통역 일시정지':'자동 듣기 다시 연결')},add:r=>{log.push(r);saveLog();renderLog()},update:r=>{const i=log.findIndex(x=>x.id===r.id);if(i>=0)log[i]=r;saveLog();renderLog()}};
 const pipe=new Pipeline(config,ui);
-const handsfree=new HandsFree({pipeline:pipe,unlock,visible:()=>!document.hidden,ready:()=>!$('settings').open&&!settingsTesting,onState:setState,onWake:()=>keepAwake?lock(true):undefined,onRelease:async()=>{await wake?.release().catch(()=>{});$('wakeBtn').setAttribute('aria-pressed','false')}});handsfree.enabled=config.autoListen;
+const handsfree=new HandsFree({pipeline:pipe,unlock,visible:()=>!document.hidden,ready:()=>!$('settings').open&&!settingsTesting&&!glassesBusy,onState:setState,onWake:()=>keepAwake?lock(true):undefined,onRelease:async()=>{await wake?.release().catch(()=>{});$('wakeBtn').setAttribute('aria-pressed','false')}});handsfree.enabled=config.autoListen;
 let firstGesture=false;
-function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('modeBadge').textContent=config.mode==='free'?'무료 모드':'개인 API';$('summary').disabled=config.mode!=='api'||local('translation',engine(config,'translation'));renderPhrases()}
+function refresh(){for(const id of ['mine','theirs']){$(id).replaceChildren(...Object.entries(LANGS).map(([k,v])=>new Option(v.name,k)));$(id).value=config[id]}$('preset').value=config.preset;$('modeBadge').textContent=config.mode==='free'?'무료 모드':'개인 API';$('summary').disabled=config.mode!=='api'||local('translation',engine(config,'translation'));renderPhrases();showOutput()}
 function renderPhrases(){$('tiles').replaceChildren(...config.phrases.map(t=>button(t,async()=>{await unlock().catch(()=>{});pipe.submit(t,'out',{auto:true})})))}
-refresh();renderLog();showDirection(pipe.direction);
+function showOutput(){$('outputBoth').setAttribute('aria-pressed',String(config.autoSpeakOut));$('outputBoth').textContent=config.autoSpeakOut?'양쪽 번역 음성 자동 재생':'상대방 말만 자동 재생'}
+$('outputBoth').onclick=()=>{config.autoSpeakOut=!config.autoSpeakOut;save();showOutput();toast(config.autoSpeakOut?'내 말과 상대방 말의 번역을 모두 재생합니다.':'상대방 말만 자동 재생합니다.')};
+$('outputTest').onclick=async()=>{await unlock().catch(()=>{});await pipe.speak('음성 재생 테스트입니다.','ko')};
+refresh();save();renderLog();showDirection(pipe.direction);
 function attemptAuto(){handsfree.reconcile().catch(e=>{setState('blocked');toast('자동 듣기 연결 실패: '+e.message)})}
 if(config.autoListen)attemptAuto();else{setState('idle');ui.running(false)}
 // One ordinary interaction can satisfy iOS activation; don't restart after an explicit pause.
 document.addEventListener('pointerdown',e=>{
- if(firstGesture===false){firstGesture=true;unlock().catch(()=>{})}
- if(e.target.closest('#mic,#settingsBtn,#navSettings,#themeBtn,#updateBanner,dialog,input,textarea,select'))return;
+ if(firstGesture===false){firstGesture=true;primeNativeSpeech();unlock().catch(()=>{})}
+ if(e.target.closest('#mic,#outputBoth,#outputTest,#settingsBtn,#navSettings,#themeBtn,#updateBanner,#glasses,dialog,input,textarea,select'))return;
  if(handsfree.enabled&&!handsfree.suspended&&!pipe.active)handsfree.reconcile({gesture:true}).catch(()=>{});
 },{capture:true});
 $('mic').onclick=async()=>{if(pipe.active||handsfree.starting){await handsfree.pause({disable:true});return}await handsfree.resume(true)};
@@ -57,8 +61,8 @@ $('glossaryBtn').onclick=()=>edit('glossary');$('editPhrases').onclick=()=>edit(
 $('saveEditor').onclick=()=>{if(editorKind==='glossary')config.glossary=$('editorText').value;else config.phrases=$('editorText').value.split('\n').map(x=>x.trim()).filter(Boolean);save();renderPhrases();$('editor').close()};
 async function lock(quiet=false){if(wake)return;if(!navigator.wakeLock){if(!quiet)toast('화면 유지 API 미지원 · iPhone 자동 잠금 설정을 확인하세요.');keepAwake=false;return}try{wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null});$('wakeBtn').setAttribute('aria-pressed','true')}catch{if(!quiet)toast('화면 유지 요청이 거부되었습니다.');keepAwake=false}}
 $('wakeBtn').onclick=async()=>{keepAwake=!keepAwake;if(keepAwake)await lock();else{await wake?.release();$('wakeBtn').setAttribute('aria-pressed','false')}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){handsfree.suspend().catch(()=>{})}else if(!$('settings').open&&!settingsTesting){handsfree.unsuspend().catch(()=>{})}});
-window.addEventListener('pagehide',()=>handsfree.suspend().catch(()=>{}));window.addEventListener('pageshow',()=>{if(!document.hidden&&!$('settings').open&&!settingsTesting)handsfree.unsuspend().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){handsfree.suspend().catch(()=>{})}else if(!$('settings').open&&!settingsTesting&&!glassesBusy){handsfree.unsuspend().catch(()=>{})}});
+window.addEventListener('pagehide',()=>handsfree.suspend().catch(()=>{}));window.addEventListener('pageshow',()=>{if(!document.hidden&&!$('settings').open&&!settingsTesting&&!glassesBusy)handsfree.unsuspend().catch(()=>{})});
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 $('settingsBtn').onclick=async()=>{await handsfree.suspend();draft=JSON.parse(JSON.stringify(config));$('remote').checked=draft.remote;$('reverse').checked=draft.reverse;$('autoListen').checked=draft.autoListen;$('autoSpeakOut').checked=draft.autoSpeakOut;renderSettings();$('settings').showModal()};
 $('freeMode').onclick=()=>{draft.mode='free';renderSettings()};$('apiMode').onclick=()=>{draft.mode='api';renderSettings()};
@@ -102,5 +106,6 @@ document.querySelectorAll('[data-view-target]').forEach(b=>b.onclick=()=>view(b.
 $('viewHistory').onclick=()=>view('history');$('navSettings').onclick=()=>$('settingsBtn').click();
 let theme=read('theme','system');function applyTheme(){if(theme==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme;$('themeBtn').title='테마: '+({'system':'자동','light':'라이트','dark':'다크'}[theme]);$('themeBtn').setAttribute('aria-label',$('themeBtn').title+' · 변경');document.querySelector('meta[name=theme-color]').content=(theme==='dark'||(theme==='system'&&matchMedia('(prefers-color-scheme:dark)').matches))?'#0b1323':'#eff3f8'}
 applyTheme();$('themeBtn').onclick=()=>{theme=theme==='system'?'dark':theme==='dark'?'light':'system';try{write('theme',theme)}catch{}applyTheme();toast('화면 테마: '+({'system':'자동','light':'라이트','dark':'다크'}[theme]))};
+installGlasses({getConfig:()=>config,pipe,handsfree,toast,view,onBusy:b=>{glassesBusy=b},canResume:()=>!document.hidden&&!$('settings').open&&!settingsTesting});
 view('translate');
-installUpdater({version:'2.0.0',toast,canApply:()=>!pipe.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});
+installUpdater({version:'2.1.0',toast,canApply:()=>!pipe.active&&!pipe.busy&&!handsfree.starting&&!document.querySelector('dialog[open]')&&!settingsTesting&&!glassesBusy,prepare:async()=>{await handsfree.pause({disable:true});save();saveLog()}});

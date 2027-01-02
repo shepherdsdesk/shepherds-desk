@@ -18,13 +18,13 @@ export async function capture(onSegment,onLevel,onError){
  try{
  await unlock();context=audioState.context;source=context.createMediaStreamSource(stream);processor=context.createScriptProcessor(2048,1,1);zero=context.createGain();zero.gain.value=0;
  }catch(e){stream.getTracks().forEach(t=>t.stop());throw e}
- let frames=[],pre=[],voiced=false,quiet=0,total=0,active=true,processing=false;
+ let frames=[],pre=[],voiced=false,quiet=0,total=0,active=true,processing=false,noise=.003;
  processor.onaudioprocess=e=>{
  if(!active||processing)return;const data=new Float32Array(e.inputBuffer.getChannelData(0)),rms=Math.sqrt(data.reduce((n,x)=>n+x*x,0)/data.length);onLevel?.(rms);
  const dt=data.length/context.sampleRate;
- if(!voiced){pre.push(data);if(pre.length>Math.ceil(.35/dt))pre.shift();if(rms<.014)return;voiced=true;frames=pre;pre=[];total=frames.length*dt;quiet=0;return}
- frames.push(data);total+=dt;quiet=rms<.012?quiet+dt:0;
- if((quiet>.75&&total>.6)||total>12){
+ if(!voiced){pre.push(data);if(pre.length>Math.ceil(.45/dt))pre.shift();const threshold=Math.max(.009,Math.min(.045,noise*3));if(rms<threshold){noise=.97*noise+.03*rms;return}voiced=true;frames=pre;pre=[];total=frames.length*dt;quiet=0;return}
+ frames.push(data);total+=dt;quiet=rms<Math.max(.006,Math.min(.03,noise*2))?quiet+dt:0;
+ if((quiet>.65&&total>.4)||total>12){
  const n=frames.reduce((s,a)=>s+a.length,0),all=new Float32Array(n);let pos=0;for(const f of frames){all.set(f,pos);pos+=f.length}frames=[];pre=[];voiced=false;quiet=0;total=0;processing=true;
  Promise.resolve(onSegment(resample(all,context.sampleRate))).catch(onError).finally(()=>{processing=false});
  }
