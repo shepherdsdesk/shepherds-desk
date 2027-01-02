@@ -40,3 +40,12 @@ test('Offline phrase lookup handles only exact known phrases',async()=>{
  const c=load();c.remote=false;assert.equal(await translate('free','Thank you!','en','ko',c),'감사합니다.');
  await assert.rejects(translate('free','This is a completely new sentence.','en','ko',c),/공개 번역/);
 });
+
+import {safeToApply} from '../js/update.js';
+test('Automatic updates wait during interpretation and until user has not deferred',()=>{
+ assert.equal(safeToApply({auto:true,deferred:false,pending:true,idle:false}),false);
+ assert.equal(safeToApply({auto:true,deferred:false,pending:true,idle:true}),true);
+ assert.equal(safeToApply({auto:true,deferred:true,pending:true,idle:true}),false);
+ assert.equal(safeToApply({auto:false,deferred:false,pending:true,idle:true}),false);
+ assert.equal(safeToApply({auto:true,deferred:false,pending:false,idle:true}),false);
+});
